@@ -1,0 +1,1494 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Burnt Ash - Video Analysis Suite</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/split.js/dist/split.min.js"></script>
+    <style>
+        :root { --club-blue-dark: #0A192F; --club-blue-light: #1F2937; --club-red: #d90429; --green: #22c55e; --red: #ef4444; --blue: #3b82f6; --kpi-columns: 4; }
+        html, body { height: 100vh; width: 100vw; margin: 0; padding: 0; overflow: hidden; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif; background-color: var(--club-blue-dark); color: #E2E8F0; display: flex; flex-direction: column; }
+        .card { background-color: var(--club-blue-light); border: 1px solid #374151; }
+        .btn { transition: background-color 0.2s, opacity 0.2s; }
+        .btn:disabled, .btn-disabled { opacity: 0.5; cursor: not-allowed; }
+        .kpi-card-interactive, .tab-btn, .half-filter-btn { cursor: pointer; transition: all 0.2s; }
+        .kpi-card-interactive { border: 2px solid transparent; position: relative; } .kpi-card-interactive:hover, .kpi-card-interactive.active { border-color: #4338CA; background-color: #374151;}
+        .tab-btn { border-bottom: 3px solid transparent; } .tab-btn:hover, .tab-btn.active { border-color: #4f46e5; }
+        .half-filter-btn:hover { background-color: #374151; } .half-filter-btn.active { background-color: #4f46e5; }
+        .event-item:hover .event-item-header { background-color: #374151; } .event-item.active .event-item-header { background-color: #4f46e5; }
+        .event-item.selected-for-mapping .event-item-header { background-color: #6d28d9; border: 1px solid #a5b4fc; }
+        .split-horizontal { display: flex; flex-direction: row; }
+        .gutter { background-color: #4f5f7a; background-repeat: no-repeat; background-position: 50%; }
+        .gutter.gutter-horizontal { cursor: col-resize; } .gutter.gutter-vertical { cursor: row-resize; }
+        #kpi-summary-container { display: grid; grid-template-columns: repeat(var(--kpi-columns), 1fr); gap: 0.5rem; text-align: center; }
+        #backToTopBtn { position: absolute; bottom: 1rem; right: 1rem; display: none; }
+        
+        .pitch-dot { position: absolute; transform: translate(-50%, -50%); cursor: pointer; border: 1px solid rgba(0,0,0,0.6); box-shadow: 0 0 6px rgba(0,0,0,0.6); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: bold; color: white; text-shadow: 1px 1px 2px black; line-height: 1; transition: transform 0.2s, box-shadow 0.2s; }
+        .pitch-dot.highlighted { box-shadow: 0 0 10px 4px #f59e0b; transform: translate(-50%,-50%) scale(1.6); z-index: 10;}
+        .plotting-active .pitch-dot { pointer-events: none; }
+
+        #pitch-orientation-container { width: 100%; height: 100%; transition: transform 0.3s ease-in-out; transform-origin: center center; }
+        #pitch-orientation-container.is-vertical { transform: rotate(90deg) scale(var(--vertical-scale, 0.6)); }
+        
+        .modal { transition: opacity 0.2s ease-in-out; }
+        .modal-content { transition: transform 0.2s ease-in-out; }
+        
+        .kpi-settings-btn { position: absolute; top: 4px; right: 4px; background: rgba(150,150,150,0.2); border-radius: 50%; width: 20px; height: 20px; display: none; align-items: center; justify-content: center; font-size: 12px; }
+        .kpi-card-interactive:hover .kpi-settings-btn { display: flex; }
+
+        #shortcutsHelper { display: none; position: absolute; top: 100%; right: 0; background-color: var(--club-blue-light); border: 1px solid #374151; padding: 1rem; border-radius: 0.5rem; z-index: 100; width: 300px; }
+        #keyboardShortcutsBtn:hover + #shortcutsHelper { display: block; }
+        
+        .input-field { background-color: #374151; color: white; padding: 0.5rem; border-radius: 0.375rem; border: 1px solid #4b5563; }
+        .subplot-btn.active { background-color: #6d28d9; }
+    </style>
+</head>
+<body class="p-4">
+
+    <!-- Start Screen -->
+    <div id="startScreen" class="w-full h-full flex items-center justify-center">
+        <div class="max-w-3xl w-full mx-auto p-8 card rounded-lg shadow-xl overflow-y-auto max-h-[95vh]">
+            <h1 class="text-3xl font-bold text-white mb-2 text-center">Video Analysis Suite</h1>
+            <p id="startScreenSubtitle" class="text-gray-400 mb-6 text-center">Load your match files and set sync points to begin.</p>
+            <div class="space-y-6 text-left">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label class="font-semibold mb-2 block text-lg">1. Load Video File</label>
+                        <input type="file" id="videoFile" accept="video/mp4,video/quicktime" class="block w-full text-sm text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:font-semibold file:bg-slate-300 file:text-slate-700 hover:file:bg-slate-200"/>
+                    </div>
+                    <div>
+                        <label class="font-semibold mb-2 block text-lg">2. Load Data File</label>
+                        <input type="file" id="jsonFile" accept="application/json" class="block w-full text-sm text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:font-semibold file:bg-slate-300 file:text-slate-700 hover:file:bg-slate-200"/>
+                    </div>
+                </div>
+                <div class="card p-4 rounded-lg">
+                    <h3 class="font-bold mb-3 text-lg text-center">3. Set Match Properties</h3>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
+                        <div class="text-center">
+                            <label for="gameLengthInput" class="block font-semibold mb-1">Game Length</label>
+                            <div class="flex justify-center items-center gap-2">
+                                <input type="number" id="gameLengthInput" value="70" class="bg-gray-700 p-2 w-24 rounded-md text-center font-mono text-lg">
+                                <span class="text-lg">minutes</span>
+                            </div>
+                        </div>
+                        <div class="text-center">
+                             <label class="block font-semibold mb-1">1st Half Attacking Direction</label>
+                             <button id="attackDirectionBtn" class="btn bg-gray-600 text-white font-semibold py-2 px-4 rounded-lg w-48" data-direction="right">Attacking Right →</button>
+                        </div>
+                    </div>
+                </div>
+                <div id="sync-interface" class="card p-4 rounded-md hidden">
+                    <h3 class="font-bold mb-3 text-lg">4. Set Sync Points</h3>
+                     <p class="text-xs text-gray-400 mb-2">Use Space to Play/Pause, J/L to seek 1s, and Shift+J/L to seek frame-by-frame.</p>
+                    <video id="startScreenVideoPlayer" class="w-full bg-black rounded-lg mb-2" controls></video>
+                    <div class="text-center mb-4">
+                        <p class="text-lg">Current Video Time: <span id="currentTimeDisplay" class="font-mono font-bold text-green-400">00:00.00</span></p>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div class="text-center">
+                            <button id="setFirstHalfBtn" class="btn bg-indigo-600 text-white font-semibold py-2 px-4 rounded-lg w-full">Set 1st Half Start</button>
+                            <p class="mt-2 text-lg">Time: <span id="firstHalfTimeDisplay" class="font-mono font-bold text-indigo-400">Not Set</span></p>
+                        </div>
+                        <div class="text-center">
+                            <button id="setSecondHalfBtn" class="btn bg-indigo-600 text-white font-semibold py-2 px-4 rounded-lg w-full">Set 2nd Half Start</button>
+                            <p class="mt-2 text-lg">Time: <span id="secondHalfTimeDisplay" class="font-mono font-bold text-indigo-400">Not Set</span></p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <button id="loadMatchBtn" class="btn bg-red-600 text-white font-bold py-3 px-6 rounded-lg text-lg w-full btn-disabled mt-8" disabled>Load Match</button>
+        </div>
+    </div>
+
+
+    <!-- Main App -->
+    <div id="mainHub" class="hidden h-full flex-col">
+        <header class="flex-shrink-0 flex items-center justify-between mb-3 px-1"><div class="flex items-baseline gap-4"><h1 class="text-xl font-bold" id="matchTitle">Match Analysis</h1><h2 class="text-lg text-indigo-400 font-semibold" id="teamOpponentDisplay"></h2></div><div class="flex items-center gap-4"><button id="showNotesBtn" class="btn bg-blue-600 text-white font-bold py-1 px-3 text-sm rounded-lg">Show Notes</button><button id="manageKpisBtn" class="btn bg-blue-600 text-white font-bold py-1 px-3 text-sm rounded-lg">Manage KPIs</button><div class="relative"><button id="keyboardShortcutsBtn" class="btn bg-gray-700 hover:bg-gray-600 p-2 rounded-full text-lg leading-none">⌨️</button><div id="shortcutsHelper" class="card"><h3 class="font-bold mb-2">Keyboard Shortcuts</h3><ul class="list-disc list-inside text-sm space-y-1"><li><span class="font-bold">Space</span>: Play/Pause video</li><li><span class="font-bold">→ / ←</span>: Next / Previous event</li><li><span class="font-bold">L / J</span>: Skip forward / backward 1s</li><li><span class="font-bold">Shift + L / J</span>: Skip frame by frame</li></ul></div></div><button id="globalSettingsBtn" class="btn bg-gray-700 hover:bg-gray-600 p-2 rounded-full text-lg leading-none">⚙️</button><button id="saveChangesBtn" class="btn bg-green-600 text-white font-bold py-1 px-3 text-sm rounded-lg">Download Updated Data</button><button id="backBtn" class="btn bg-gray-600 text-white font-bold py-1 px-3 text-sm rounded-lg">Load New Match</button></div></header>
+        <div id="split-container" class="split-horizontal flex-grow min-h-0">
+            <div id="video-panel" class="flex flex-col p-1">
+                <video id="videoPlayer" class="w-full h-full object-contain bg-black rounded-lg min-h-0" controls></video>
+                <div class="flex items-center justify-between mt-2 px-1 flex-shrink-0">
+                    <span id="videoFileName" class="text-gray-400 text-xs"></span>
+                    <button id="setClipStartTimeBtn" class="btn bg-green-600 text-white font-bold py-1 px-3 text-sm rounded-lg btn-disabled" disabled>Set Clip Start From Current Time</button>
+                    <div class="flex gap-2">
+                        <button id="prevBtn" class="btn bg-indigo-600 p-2 rounded-md text-sm">⏪ Prev</button>
+                        <button id="nextBtn" class="btn bg-indigo-600 p-2 rounded-md text-sm">Next ⏩</button>
+                    </div>
+                </div>
+            </div>
+            <div id="analysis-panel" class="flex flex-col h-full">
+                <div id="analysis-top-section" class="flex-shrink-0 p-1 overflow-y-auto"><div class="flex justify-around items-center card rounded-lg mb-2 p-1"><button class="half-filter-btn active w-full text-center font-semibold p-1 rounded-md" data-half="all">All</button><button class="half-filter-btn w-full text-center font-semibold p-1 rounded-md" data-half="1">1st Half</button><button class="half-filter-btn w-full text-center font-semibold p-1 rounded-md" data-half="2">2nd Half</button></div><div id="kpi-summary-container" class="p-2 card rounded-lg"></div></div>
+                <div id="analysis-bottom-section" class="flex flex-col flex-grow min-h-0 p-1">
+                    <div class="flex border-b-2 border-gray-700 mb-2 flex-shrink-0"><div id="tab-log" class="tab-btn active font-bold py-2 px-4">Event Log</div><div id="tab-pitch" class="tab-btn font-bold py-2 px-4">Pitch View</div></div>
+                    <div id="log-view" class="h-full flex flex-col min-h-0">
+                        <div class="card p-2 rounded-lg mb-2 flex-shrink-0">
+                            <div class="flex gap-2 items-center flex-wrap">
+                                <select id="outcomeFilter" class="bg-gray-700 border border-gray-600 rounded-md p-2 flex-grow min-w-[150px]"><option value="all">Filter by Outcome...</option><option value="positive">Positive</option><option value="negative">Negative</option><option value="counter">Counter / Neutral</option><option value="us">Us</option><option value="them">Them</option></select>
+                                <select id="playerFilter" class="bg-gray-700 border border-gray-600 rounded-md p-2 flex-grow min-w-[150px]"><option value="all">Filter by Player...</option></select>
+                                <select id="subTypeFilter" class="bg-gray-700 border border-gray-600 rounded-md p-2 flex-grow min-w-[150px] hidden"><option value="all">Filter by Sub-Type...</option></select>
+                                <button id="addNewEventBtn" class="btn bg-green-600 text-white font-semibold py-2 px-4 rounded-md">Add Event</button>
+                            </div>
+                        </div>
+                        <div id="event-log-container" class="flex-grow card rounded-lg p-2 overflow-y-auto relative"><button id="backToTopBtn" class="btn bg-indigo-600 p-2 rounded-full text-lg">⬆️</button></div>
+                    </div>
+                    <div id="pitch-view" class="hidden h-full flex flex-col min-h-0">
+                        <div class="flex-shrink-0 flex flex-col gap-2 p-1 card rounded-t-lg rounded-b-none border-b-0">
+                            <div class="flex items-center justify-between gap-2 flex-wrap">
+                                <div class="flex-grow flex gap-2">
+                                    <button id="clearCurrentKpiPlotsBtn" class="btn bg-red-800 px-3 py-1 text-sm rounded">Clear This KPI's Plots</button>
+                                    <button id="clearAllPlotsBtn" class="btn bg-red-800 px-3 py-1 text-sm rounded">Clear All Plots</button>
+                                    <button id="undoLastPlotBtn" class="btn bg-purple-700 px-3 py-1 text-sm rounded hidden">Undo Last Plot</button>
+                                </div>
+                                <button id="pitchModeBtn" class="btn bg-blue-600 px-3 py-1 text-sm rounded">Pan Mode</button>
+                                <button id="pitchRotateBtn" class="btn bg-gray-600 px-2 py-1 text-sm rounded">🔄</button>
+                                <button id="pitchZoomInBtn" class="btn bg-gray-600 px-2 py-1 text-sm rounded">➕</button>
+                                <button id="pitchZoomOutBtn" class="btn bg-gray-600 px-2 py-1 text-sm rounded">➖</button>
+                                <button id="pitchFlipBtn" class="btn bg-gray-600 px-2 py-1 text-sm rounded">Flip</button>
+                            </div>
+                            <div id="pitch-subplot-selector-container" class="hidden flex-wrap gap-2 pt-2 border-t border-gray-700 mt-2">
+                                <!-- Sub-plot type buttons will be injected here -->
+                            </div>
+                        </div>
+                        <div class="flex-grow card rounded-b-lg rounded-t-none p-0 relative bg-black overflow-hidden flex items-center justify-center" id="pitch-container">
+                            <div id="pitch-orientation-container" style="--vertical-scale: 0.6;"><div id="pitch-transform-layer" style="transform-origin: center center;">
+                                <svg id="pitch-image" width="100%" height="100%" viewBox="0 0 914 550" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg"><rect width="914" height="550" fill="black"/><g stroke="white" stroke-width="2" fill="none"><rect x="0" y="0" width="914" height="550"/><line x1="457" y1="0" x2="457" y2="550"/><line x1="229" y1="0" x2="229" y2="550"/><line x1="685" y1="0" x2="685" y2="550"/><rect x="-12" y="256.7" width="12" height="36.6" stroke-width="2"/><rect x="914" y="256.7" width="12" height="36.6" stroke-width="2"/><path d="M 0 128.7 A 146.3 146.3 0 0 1 146.3 275 L 146.3 275 M 146.3 275 L 146.3 275" /><path d="M 146.3 256.7 L 146.3 293.3 M 0 128.7 A 146.3 146.3 0 0 1 146.3 256.7 M 0 421.3 A 146.3 146.3 0 0 0 146.3 293.3" /><circle cx="64" cy="275" r="2.5" fill="white"/><path d="M 914 128.7 A 146.3 146.3 0 0 0 767.7 275 M 767.7 275 L 767.7 275" /><path d="M 767.7 256.7 L 767.7 293.3 M 914 128.7 A 146.3 146.3 0 0 0 767.7 256.7 M 914 421.3 A 146.3 146.3 0 0 1 767.7 293.3"/><circle cx="850" cy="275" r="2.5" fill="white"/></g></svg>
+                                <div id="pitch-overlay" class="absolute inset-0"></div>
+                            </div></div><p id="pitch-instructions" class="absolute inset-0 flex items-center justify-center bg-black/50 text-white/80 text-center p-4 pointer-events-none">Select an event to begin mapping.</p>
+                       </div>
+                   </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Modals -->
+    <div id="kpiSettingsModal" class="modal fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center p-4 z-50 hidden" style="backdrop-filter: blur(4px);"><div class="modal-content bg-gray-800 text-white p-6 rounded-lg shadow-2xl w-full max-w-md scale-95 opacity-0"><div class="flex justify-between items-center mb-4"><h2 id="modal-kpi-name" class="text-xl font-bold">KPI Display Settings</h2><button class="close-modal-btn text-2xl hover:text-red-500">&times;</button></div><div class="space-y-4"><div><label for="kpi-abbr" class="block text-sm font-semibold mb-1">Abbreviation</label><input type="text" id="kpi-abbr" maxlength="3" class="bg-gray-700 p-2 w-full rounded-md uppercase"></div><div id="kpi-color-pickers" class="grid grid-cols-2 gap-4"><div><label for="kpi-color-positive" class="block text-sm font-semibold mb-1">Positive/Us Color</label><input type="color" id="kpi-color-positive" class="bg-gray-700 p-1 w-full rounded-md h-10"></div><div><label for="kpi-color-negative" class="block text-sm font-semibold mb-1">Negative/Them Color</label><input type="color" id="kpi-color-negative" class="bg-gray-700 p-1 w-full rounded-md h-10"></div></div><div><label for="kpi-size" class="block text-sm font-semibold mb-1">Dot Size (px)</label><input type="range" id="kpi-size" min="16" max="32" step="2" class="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer"></div></div><div class="mt-6 flex justify-between items-center flex-wrap gap-2"><button id="setKpiViewAsDefaultBtn" class="btn bg-indigo-600 font-semibold px-4 py-2 rounded-md">Set Current View as Default</button><div class="flex-grow"></div><button id="resetKpiSettingsBtn" class="btn bg-gray-600 font-semibold px-4 py-2 rounded-md">Reset to Defaults</button><button id="saveKpiSettingsBtn" class="btn bg-green-600 font-semibold px-4 py-2 rounded-md">Save & Close</button></div></div></div>
+    <div id="globalSettingsModal" class="modal fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center p-4 z-50 hidden" style="backdrop-filter: blur(4px);"><div class="modal-content bg-gray-800 text-white p-6 rounded-lg shadow-2xl w-full max-w-lg scale-95 opacity-0"><div class="flex justify-between items-center mb-6"><h2 class="text-xl font-bold">Global Application Settings</h2><button class="close-modal-btn text-2xl hover:text-red-500">&times;</button></div><div class="space-y-6"><div><h3 class="font-bold text-lg border-b border-gray-600 pb-1 mb-3">Layout Preferences</h3><div class="space-y-4 pl-2"><div><label for="videoPanelSize" class="block text-sm font-semibold mb-1">Video / Analysis Panel Split (<span id="videoPanelSizeLabel">55</span>%)</label><input type="range" id="videoPanelSize" min="30" max="70" step="1" class="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer"></div><div><label for="kpiPanelSize" class="block text-sm font-semibold mb-1">KPIs / Pitch View Split (<span id="kpiPanelSizeLabel">30</span>%)</label><input type="range" id="kpiPanelSize" min="20" max="80" step="1" class="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer"></div><div><label for="kpiColumns" class="block text-sm font-semibold mb-1">KPI Card Columns (<span id="kpiColumnsLabel">4</span>)</label><input type="range" id="kpiColumns" min="2" max="10" step="1" class="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer"></div><button id="saveCurrentLayoutBtn" class="btn bg-indigo-600 text-sm font-semibold px-3 py-1 rounded-md mt-2">Save Current Splitter Layout</button></div></div></div><div class="mt-8 flex justify-between"><button id="resetGlobalSettingsBtn" class="btn bg-gray-600 font-semibold px-4 py-2 rounded-md">Reset to Defaults</button><button id="saveGlobalSettingsBtn" class="btn bg-green-600 font-semibold px-4 py-2 rounded-md">Save and Apply</button></div></div></div>
+    <div id="notesModal" class="modal fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center p-4 z-50 hidden" style="backdrop-filter: blur(4px);"><div class="modal-content bg-gray-800 text-white p-6 rounded-lg shadow-2xl w-full max-w-2xl scale-95 opacity-0 max-h-[80vh] flex flex-col"><div class="flex justify-between items-center mb-4 flex-shrink-0"><h2 class="text-xl font-bold">Consolidated Notes</h2></div><div id="notesModalContent" class="overflow-y-auto space-y-4 flex-grow"></div><div class="mt-6 flex justify-end gap-4 flex-shrink-0"><button id="copyNotesBtn" class="btn bg-indigo-600 font-semibold px-4 py-2 rounded-md">Copy to Clipboard</button><button class="close-modal-btn btn bg-gray-600 font-semibold px-4 py-2 rounded-md">Close</button></div></div></div>
+
+    <div id="newEventModal" class="modal fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center p-4 z-50 hidden" style="backdrop-filter: blur(4px);">
+        <div class="modal-content bg-gray-800 text-white p-6 rounded-lg shadow-2xl w-full max-w-md scale-95 opacity-0">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-xl font-bold">Add New Event</h2>
+                <button class="close-modal-btn text-2xl hover:text-red-500">&times;</button>
+            </div>
+            <div class="mb-3 text-sm">
+                <p>Game Time: <span id="newEventGameTime" class="font-mono font-bold text-yellow-400">00:00</span></p>
+            </div>
+            <div id="newEventFormContainer" class="space-y-4">
+                <!-- Dynamic form content will be injected here -->
+            </div>
+            <div class="mt-6 flex justify-end gap-4">
+                <button id="cancelNewEventBtn" class="btn bg-gray-600 font-semibold px-4 py-2 rounded-md">Cancel</button>
+                <button id="saveNewEventBtn" class="btn bg-green-600 font-semibold px-4 py-2 rounded-md">Save Event</button>
+            </div>
+        </div>
+    </div>
+    
+    <div id="kpiManagementModal" class="modal fixed inset-0 bg-black bg-opacity-60 z-50 items-center justify-center p-4 hidden" style="backdrop-filter: blur(4px);">
+        <div class="modal-content bg-gray-800 text-white p-6 rounded-lg shadow-2xl w-full max-w-2xl scale-95 opacity-0 max-h-[90vh] flex flex-col">
+            <h2 class="text-2xl font-bold mb-4 flex-shrink-0">Manage KPI Definitions</h2>
+            <div id="kpi-editor-list" class="space-y-3 overflow-y-auto pr-2 flex-grow"></div>
+            <div class="flex justify-between mt-6 flex-shrink-0">
+                <button id="addNewKpiDefinitionBtn" class="btn bg-green-600 hover:bg-green-700 py-2 px-4 rounded-lg font-semibold">Add New KPI</button>
+                <button id="doneManagingKpisBtn" class="btn bg-blue-600 hover:bg-blue-700 py-2 px-4 rounded-lg font-semibold">Done</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    document.addEventListener('DOMContentLoaded', () => {
+        const elements = {
+            startScreen: document.getElementById('startScreen'), mainHub: document.getElementById('mainHub'), videoPanel: document.getElementById('video-panel'), analysisPanel: document.getElementById('analysis-panel'), analysisTopSection: document.getElementById('analysis-top-section'), analysisBottomSection: document.getElementById('analysis-bottom-section'),
+            videoFile: document.getElementById('videoFile'), jsonFile: document.getElementById('jsonFile'), 
+            syncInterface: document.getElementById('sync-interface'), startScreenVideoPlayer: document.getElementById('startScreenVideoPlayer'),
+            currentTimeDisplay: document.getElementById('currentTimeDisplay'),
+            setFirstHalfBtn: document.getElementById('setFirstHalfBtn'), setSecondHalfBtn: document.getElementById('setSecondHalfBtn'),
+            firstHalfTimeDisplay: document.getElementById('firstHalfTimeDisplay'), secondHalfTimeDisplay: document.getElementById('secondHalfTimeDisplay'),
+            gameLengthInput: document.getElementById('gameLengthInput'),
+            attackDirectionBtn: document.getElementById('attackDirectionBtn'),
+            loadBtn: document.getElementById('loadMatchBtn'), backBtn: document.getElementById('backBtn'), saveChangesBtn: document.getElementById('saveChangesBtn'), prevBtn: document.getElementById('prevBtn'), nextBtn: document.getElementById('nextBtn'), backToTopBtn: document.getElementById('backToTopBtn'),
+            videoPlayer: document.getElementById('videoPlayer'), videoName: document.getElementById('videoFileName'), matchTitle: document.getElementById('matchTitle'), teamOpponentDisplay: document.getElementById('teamOpponentDisplay'), kpiSummaryContainer: document.getElementById('kpi-summary-container'), eventLog: document.getElementById('event-log-container'),
+            outcomeFilter: document.getElementById('outcomeFilter'), playerFilter: document.getElementById('playerFilter'), subTypeFilter: document.getElementById('subTypeFilter'), tabLog: document.getElementById('tab-log'), tabPitch: document.getElementById('tab-pitch'), halfFilterButtons: document.querySelectorAll('.half-filter-btn'),
+            logView: document.getElementById('log-view'), pitchView: document.getElementById('pitch-view'), pitchContainer: document.getElementById('pitch-container'), pitchOverlay: document.getElementById('pitch-overlay'), pitchInstructions: document.getElementById('pitch-instructions'), pitchTransformLayer: document.getElementById('pitch-transform-layer'), pitchOrientationContainer: document.getElementById('pitch-orientation-container'),
+            pitchModeBtn: document.getElementById('pitchModeBtn'), pitchRotateBtn: document.getElementById('pitchRotateBtn'), pitchZoomInBtn: document.getElementById('pitchZoomInBtn'), pitchZoomOutBtn: document.getElementById('pitchZoomOutBtn'), pitchFlipBtn: document.getElementById('pitchFlipBtn'),
+            clearCurrentKpiPlotsBtn: document.getElementById('clearCurrentKpiPlotsBtn'), clearAllPlotsBtn: document.getElementById('clearAllPlotsBtn'), undoLastPlotBtn: document.getElementById('undoLastPlotBtn'), pitchSubPlotSelectorContainer: document.getElementById('pitch-subplot-selector-container'),
+            setClipStartTimeBtn: document.getElementById('setClipStartTimeBtn'),
+            kpiSettingsModal: document.getElementById('kpiSettingsModal'), globalSettingsModal: document.getElementById('globalSettingsModal'), notesModal: document.getElementById('notesModal'), newEventModal: document.getElementById('newEventModal'), kpiManagementModal: document.getElementById('kpiManagementModal'),
+            saveKpiSettingsBtn: document.getElementById('saveKpiSettingsBtn'), resetKpiSettingsBtn: document.getElementById('resetKpiSettingsBtn'), setKpiViewAsDefaultBtn: document.getElementById('setKpiViewAsDefaultBtn'),
+            globalSettingsBtn: document.getElementById('globalSettingsBtn'), saveGlobalSettingsBtn: document.getElementById('saveGlobalSettingsBtn'), resetGlobalSettingsBtn: document.getElementById('resetGlobalSettingsBtn'),
+            videoPanelSize: document.getElementById('videoPanelSize'), videoPanelSizeLabel: document.getElementById('videoPanelSizeLabel'), kpiPanelSize: document.getElementById('kpiPanelSize'), kpiPanelSizeLabel: document.getElementById('kpiPanelSizeLabel'), kpiColumns: document.getElementById('kpiColumns'), kpiColumnsLabel: document.getElementById('kpiColumnsLabel'), saveCurrentLayoutBtn: document.getElementById('saveCurrentLayoutBtn'),
+            shortcutsHelper: document.getElementById('shortcutsHelper'),
+            showNotesBtn: document.getElementById('showNotesBtn'),
+            notesModalContent: document.getElementById('notesModalContent'), copyNotesBtn: document.getElementById('copyNotesBtn'),
+            addNewEventBtn: document.getElementById('addNewEventBtn'),
+            newEventFormContainer: document.getElementById('newEventFormContainer'),
+            newEventGameTime: document.getElementById('newEventGameTime'),
+            saveNewEventBtn: document.getElementById('saveNewEventBtn'), cancelNewEventBtn: document.getElementById('cancelNewEventBtn'),
+            manageKpisBtn: document.getElementById('manageKpisBtn'), kpiEditorList: document.getElementById('kpi-editor-list'), addNewKpiDefinitionBtn: document.getElementById('addNewKpiDefinitionBtn'), doneManagingKpisBtn: document.getElementById('doneManagingKpisBtn'),
+        };
+
+        let matchData = { sync: {}, gameData: {}, videoFileName: null }; 
+        let tempGameData = null; let currentlySelectedEventIndex = -1; let activeKpiFilter = 'all'; let activeHalfFilter = 'all'; let activePlayerFilter = 'all'; let currentKpiSettingsKey = null; let activePlottingEventItem = null; let activeSubPlotType = null;
+        let pitchTransform = { scale: 1, x: 0, y: 0 }; let pitchIsFlipped = false; let pitchIsVertical = false; let isPanning = false; let panStart = { x: 0, y: 0 }; let isPlottingMode = false;
+        let kpiOptions = []; let horizontalSplit, verticalSplit;
+        let syncPoints = { firstHalf: null, secondHalf: null };
+
+        const defaultGlobalSettings = { videoPanelSize: 55, kpiPanelSize: 30, kpiColumns: 4 };
+        let globalSettings = { ...defaultGlobalSettings };
+
+        function setupListeners() {
+            elements.loadBtn.addEventListener('click', () => loadMatch());
+            elements.backBtn.addEventListener('click', () => { localStorage.removeItem('burntAshAnalysisSession'); document.location.reload(); });
+            elements.eventLog.addEventListener('click', handleEventLogClick);
+            elements.kpiSummaryContainer.addEventListener('click', handleKpiCardClick);
+            elements.outcomeFilter.addEventListener('change', applyFilters);
+            elements.playerFilter.addEventListener('change', applyFilters);
+            elements.subTypeFilter.addEventListener('change', applyFilters);
+            elements.prevBtn.addEventListener('click', () => navigateEvents(-1));
+            elements.nextBtn.addEventListener('click', () => navigateEvents(1));
+            elements.saveChangesBtn.addEventListener('click', saveJsonFile);
+            elements.tabLog.addEventListener('click', () => switchTab('log'));
+            elements.tabPitch.addEventListener('click', () => switchTab('pitch'));
+            elements.halfFilterButtons.forEach(btn => btn.addEventListener('click', handleHalfFilterClick));
+            document.addEventListener('keydown', handleKeyboardShortcuts);
+            elements.eventLog.addEventListener('scroll', () => { elements.backToTopBtn.style.display = elements.eventLog.scrollTop > 300 ? 'block' : 'none'; });
+            elements.backToTopBtn.addEventListener('click', () => { elements.eventLog.scrollTo({ top: 0, behavior: 'smooth' }); });
+
+            elements.attackDirectionBtn.addEventListener('click', () => {
+                const btn = elements.attackDirectionBtn;
+                if (btn.dataset.direction === 'right') {
+                    btn.dataset.direction = 'left'; btn.innerHTML = '← Attacking Left';
+                } else {
+                    btn.dataset.direction = 'right'; btn.innerHTML = 'Attacking Right →';
+                }
+            });
+
+            elements.startScreenVideoPlayer.addEventListener('timeupdate', () => {
+                elements.currentTimeDisplay.textContent = secondsToTime(elements.startScreenVideoPlayer.currentTime);
+            });
+
+            elements.setFirstHalfBtn.addEventListener('click', () => {
+                syncPoints.firstHalf = elements.startScreenVideoPlayer.currentTime;
+                elements.firstHalfTimeDisplay.textContent = secondsToTime(syncPoints.firstHalf);
+                checkFiles();
+            });
+
+            elements.setSecondHalfBtn.addEventListener('click', () => {
+                syncPoints.secondHalf = elements.startScreenVideoPlayer.currentTime;
+                elements.secondHalfTimeDisplay.textContent = secondsToTime(syncPoints.secondHalf);
+                checkFiles();
+            });
+
+            elements.setClipStartTimeBtn.addEventListener('click', setClipStartTime);
+           
+            elements.pitchModeBtn.addEventListener('click', () => setPlotMode(!isPlottingMode));
+            elements.pitchRotateBtn.addEventListener('click', togglePitchOrientation);
+            elements.pitchZoomInBtn.addEventListener('click', () => zoomPitch(1.2));
+            elements.pitchZoomOutBtn.addEventListener('click', () => zoomPitch(1 / 1.2));
+            elements.pitchFlipBtn.addEventListener('click', flipPitch);
+            elements.pitchContainer.addEventListener('wheel', handlePitchWheel, { passive: false });
+            elements.pitchContainer.addEventListener('mousedown', handlePitchPanStart);
+            elements.pitchContainer.addEventListener('mousemove', handlePitchPanMove);
+            elements.pitchContainer.addEventListener('mouseup', handlePitchPanEnd);
+            elements.pitchContainer.addEventListener('mouseleave', handlePitchPanEnd);
+            elements.pitchContainer.addEventListener('click', handlePlotClick);
+            
+            elements.clearCurrentKpiPlotsBtn.addEventListener('click', () => clearPlots(false));
+            elements.clearAllPlotsBtn.addEventListener('click', () => clearPlots(true));
+            elements.undoLastPlotBtn.addEventListener('click', undoLastPlot);
+            elements.pitchSubPlotSelectorContainer.addEventListener('click', (e) => {
+                if (e.target.matches('.subplot-btn')) {
+                    elements.pitchSubPlotSelectorContainer.querySelectorAll('.subplot-btn').forEach(btn => btn.classList.remove('active'));
+                    e.target.classList.add('active');
+                    activeSubPlotType = e.target.dataset.subtype;
+                    elements.subTypeFilter.value = activeSubPlotType;
+                    applyFilters();
+                }
+            });
+
+            elements.showNotesBtn.addEventListener('click', openNotesModal);
+            elements.copyNotesBtn.addEventListener('click', copyNotesToClipboard);
+            
+            elements.addNewEventBtn.addEventListener('click', openNewEventModal);
+            elements.saveNewEventBtn.addEventListener('click', saveNewEvent);
+            elements.cancelNewEventBtn.addEventListener('click', () => toggleModal(elements.newEventModal, false));
+            
+            elements.manageKpisBtn.addEventListener('click', openKpiManagementModal);
+            elements.doneManagingKpisBtn.addEventListener('click', doneManagingKpis);
+            elements.addNewKpiDefinitionBtn.addEventListener('click', addNewKpiDefinition);
+            elements.kpiEditorList.addEventListener('input', handleKpiDefinitionChange);
+            elements.kpiEditorList.addEventListener('click', handleKpiDefinitionDelete);
+
+            document.querySelectorAll('.close-modal-btn').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    const modal = e.target.closest('.modal');
+                    if (modal) toggleModal(modal, false);
+                });
+            });
+            
+            elements.saveKpiSettingsBtn.addEventListener('click', saveKpiSettings);
+            elements.resetKpiSettingsBtn.addEventListener('click', resetKpiSettings);
+            elements.setKpiViewAsDefaultBtn.addEventListener('click', setKpiViewAsDefault);
+
+            elements.globalSettingsBtn.addEventListener('click', openGlobalSettingsModal);
+            elements.saveGlobalSettingsBtn.addEventListener('click', saveGlobalSettings);
+            elements.resetGlobalSettingsBtn.addEventListener('click', resetGlobalSettings);
+            elements.saveCurrentLayoutBtn.addEventListener('click', saveCurrentLayout);
+
+            elements.videoPanelSize.addEventListener('input', (e) => { elements.videoPanelSizeLabel.textContent = e.target.value; });
+            elements.kpiPanelSize.addEventListener('input', (e) => { elements.kpiPanelSizeLabel.textContent = e.target.value; });
+            elements.kpiColumns.addEventListener('input', (e) => { elements.kpiColumnsLabel.textContent = e.target.value; });
+            
+            elements.videoFile.addEventListener('change', (e) => {
+                const file = e.target.files[0];
+                if (file) {
+                    const videoURL = URL.createObjectURL(file);
+                    elements.startScreenVideoPlayer.src = videoURL;
+                    elements.syncInterface.classList.remove('hidden');
+                     if (matchData.gameData && matchData.gameData.events) { 
+                        elements.videoPlayer.src = videoURL;
+                        elements.videoName.textContent = `Video: ${file.name}`;
+                        matchData.videoFileName = file.name;
+                     }
+                }
+                checkFiles();
+            });
+
+            elements.jsonFile.addEventListener('change', (e) => { 
+                const file = e.target.files[0]; 
+                if (!file) { tempGameData = null; checkFiles(); return; } 
+                const reader = new FileReader(); 
+                reader.onload = (event) => { 
+                    try { 
+                        let parsedData = JSON.parse(event.target.result); 
+                        if (!parsedData.events && !parsedData.gameData) throw new Error("Invalid JSON structure.");
+                        tempGameData = parsedData; // Store the whole object
+                        checkFiles(); 
+                    } catch (err) { 
+                        alert('Could not parse JSON file. ' + err.message); 
+                        tempGameData = null; 
+                        elements.jsonFile.value = ''; 
+                        checkFiles(); 
+                    } 
+                }; 
+                reader.readAsText(file); 
+            });
+        }
+        
+        function upgradeEventDataStructure(events) {
+            if (!events) return;
+            events.forEach(event => {
+                if (event.mapCoords && !Array.isArray(event.mapCoords)) {
+                    event.mapCoords = [event.mapCoords];
+                }
+                if (Array.isArray(event.mapCoords)) {
+                    event.mapCoords.forEach(coord => {
+                        if (coord && typeof coord === 'object' && coord.subType === undefined) {
+                            coord.subType = null;
+                        }
+                    });
+                }
+            });
+        }
+
+        function checkFiles() {
+            const hasVideo = elements.videoFile.files.length > 0;
+            const hasJson = tempGameData !== null;
+            const hasSyncPoints = syncPoints.firstHalf !== null && syncPoints.secondHalf !== null;
+
+            if (hasVideo && hasJson && hasSyncPoints) {
+                elements.loadBtn.disabled = false;
+                elements.loadBtn.classList.remove('btn-disabled', 'bg-red-600');
+                elements.loadBtn.classList.add('bg-green-600');
+            } else {
+                elements.loadBtn.disabled = true;
+                elements.loadBtn.classList.add('btn-disabled', 'bg-red-600');
+                elements.loadBtn.classList.remove('bg-green-600');
+            }
+        }
+
+        function timeToSeconds(str) { if (!str || !str.includes(':')) return -1; const p = str.split(':').map(Number); return (p.length === 2 && !isNaN(p[0]) && !isNaN(p[1])) ? (p[0] * 60) + p[1] : -1; }
+        function secondsToTime(sec) { if (isNaN(sec) || sec < 0) return "--:--.--"; const minutes = Math.floor(sec / 60); const seconds = Math.floor(sec % 60); const milliseconds = Math.floor((sec - Math.floor(sec)) * 100); return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}.${String(milliseconds).padStart(2, '0')}`; }
+        function secondsToMMSS(sec) { if (isNaN(sec) || sec < 0) return "--:--"; const minutes = Math.floor(sec / 60); const seconds = Math.round(sec % 60); return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`; }
+
+        function initializeKpiSettings(kpiSettings) {
+            if (!kpiSettings) return;
+            kpiSettings.forEach(kpi => {
+                const defaultAbbr = (kpi.name.match(/[A-Z]/g)?.join('') || kpi.name.substring(0,3)).toUpperCase();
+                kpi.display = kpi.display || {};
+                kpi.display = {
+                    abbr: kpi.display.abbr || defaultAbbr,
+                    positiveColor: kpi.display.positiveColor || '#22c55e',
+                    negativeColor: kpi.display.negativeColor || '#ef4444',
+                    size: kpi.display.size || 22,
+                    transform: kpi.display.transform || { scale: 1, x_norm: 0, y_norm: 0 },
+                    isVertical: kpi.display.isVertical || false
+                };
+                kpi.hasSubTypes = kpi.hasSubTypes || false;
+                kpi.subTypes = kpi.subTypes || [];
+            });
+        }
+        
+        function loadMatch(restoredData = null) {
+            const dataToLoad = restoredData || tempGameData;
+            if (!dataToLoad) { alert("Error: No JSON data available to load."); return; }
+            
+            try {
+                if (restoredData) {
+                    matchData = restoredData;
+                } else {
+                    matchData.gameData = dataToLoad.gameData || dataToLoad;
+                    matchData.sync = dataToLoad.sync || {}; // Handle sync data from new format
+                }
+
+                if (!matchData.gameData || !matchData.gameData.events) {
+                    throw new Error("Loaded data does not contain 'gameData' or 'events' array.");
+                }
+                
+                upgradeEventDataStructure(matchData.gameData.events);
+                tempGameData = null;
+                
+                initializeKpiSettings(matchData.gameData.kpiSettings);
+                matchData.gameData.events.forEach((event, index) => { event.originalIndex = event.originalIndex ?? index; });
+
+                if (!restoredData) { // Only override sync data if it's a new load, not a restore
+                    if (!matchData.gameData.gameDetails) matchData.gameData.gameDetails = {};
+                    matchData.gameData.gameDetails.attackDirection = elements.attackDirectionBtn.dataset.direction;
+                    const gameLengthMins = parseInt(elements.gameLengthInput.value) || 70;
+                    const halfLengthSecs = (gameLengthMins / 2) * 60;
+                    const halfTimeMarker = matchData.gameData.events.find(ev => ev.metric === 'marker' && ev.label === "End of 1st Half");
+                    matchData.sync = { 
+                        firstHalfOffset: syncPoints.firstHalf, 
+                        secondHalfOffset: syncPoints.secondHalf, 
+                        halfTimeLoggerTime: halfTimeMarker ? timeToSeconds(halfTimeMarker.time) : halfLengthSecs,
+                        halfTimeMarkerIndex: halfTimeMarker ? halfTimeMarker.originalIndex : -1
+                    };
+                }
+                
+                elements.startScreen.style.display = 'none';
+                elements.mainHub.style.display = 'flex';
+                
+                let videoFileSource = elements.videoFile.files[0];
+                if (restoredData && restoredData.videoFileName) {
+                     alert(`Session restored. Please re-select the video file: ${restoredData.videoFileName}`);
+                     elements.videoFile.value = ''; 
+                } else if (videoFileSource) {
+                    const videoURL = URL.createObjectURL(videoFileSource);
+                    elements.videoPlayer.src = videoURL; 
+                    elements.videoName.textContent = `Video: ${videoFileSource.name}`;
+                    matchData.videoFileName = videoFileSource.name;
+                }
+                
+                applyGlobalSettings();
+                
+                if (!horizontalSplit) {
+                    horizontalSplit = Split(['#video-panel', '#analysis-panel'], { sizes: [globalSettings.videoPanelSize, 100 - globalSettings.videoPanelSize], minSize: 250, gutterSize: 8, cursor: 'col-resize' });
+                    verticalSplit = Split(['#analysis-top-section', '#analysis-bottom-section'], {
+                        direction: 'vertical',
+                        sizes: [globalSettings.kpiPanelSize, 100 - globalSettings.kpiPanelSize],
+                        minSize: 120,
+                        gutterSize: 8,
+                        cursor: 'row-resize'
+                    });
+                }
+                
+                rebuildUiAfterEdit(); 
+                if(!restoredData) saveStateToLocalStorage();
+
+            } catch (err) { alert('Error loading match data: ' + err.message); console.error(err); localStorage.removeItem('burntAshAnalysisSession'); document.location.reload(); }
+        }
+        
+        function populateDashboard() {
+            elements.kpiSummaryContainer.innerHTML = '';
+            const { opponent = '', team = '' } = matchData.gameData.gameDetails || {};
+            elements.matchTitle.textContent = `Analysis`; elements.teamOpponentDisplay.textContent = opponent ? `vs ${opponent} (${team})` : `(${team})`;
+            const allEvents = filterEventsByHalf(matchData.gameData.events);
+            elements.kpiSummaryContainer.innerHTML += `<div class="kpi-card-interactive p-2 rounded-md" data-kpi="all"><div class="text-sm">All Clips</div><div class="text-xl font-bold">${allEvents.filter(e => e.metric !== 'marker').length}</div></div>`;
+            matchData.gameData.kpiSettings.forEach(kpi => {
+                if (!kpi.enabled) return;
+                const kpiEvents = allEvents.filter(e => e.metric === kpi.key); let cardHTML = ''; const type = kpi.type || 'percentage';
+                if (type === 'percentage') {
+                    const successCount = kpiEvents.filter(e => ['success', 'good', 'goal'].includes(e.type)).length; const totalCount = kpiEvents.length; const percentage = totalCount > 0 ? (successCount / totalCount) * 100 : 0;
+                    const color = totalCount === 0 ? 'text-gray-400' : (percentage >= (kpi.target || 0) ? 'text-green-400' : 'text-red-500');
+                    cardHTML = `<div class="kpi-card-interactive p-2 rounded-md" data-kpi="${kpi.key}"><div class="text-sm">${kpi.name}</div><div class="text-lg font-bold ${color}">${percentage.toFixed(1)}%</div><div class="text-xs text-gray-400">${successCount}/${totalCount}</div><button class="kpi-settings-btn" data-kpi-key="${kpi.key}">⚙️</button></div>`;
+                } else if (type === 'counter') {
+                    if (kpi.isDualTracked) {
+                        const us = kpiEvents.filter(e => e.subject === 'us').length; const them = kpiEvents.filter(e => e.subject === 'them').length;
+                        cardHTML = `<div class="kpi-card-interactive p-2 rounded-md" data-kpi="${kpi.key}"><div class="text-sm">${kpi.name}</div><div class="text-lg font-bold">${us} - ${them}</div><div class="text-xs text-gray-400">Us / Them</div><button class="kpi-settings-btn" data-kpi-key="${kpi.key}">⚙️</button></div>`;
+                    } else { cardHTML = `<div class="kpi-card-interactive p-2 rounded-md" data-kpi="${kpi.key}"><div class="text-sm">${kpi.name}</div><div class="text-lg font-bold">${kpiEvents.length}</div><button class="kpi-settings-btn" data-kpi-key="${kpi.key}">⚙️</button></div>`; }
+                }
+                if (cardHTML) { elements.kpiSummaryContainer.innerHTML += cardHTML; }
+            });
+            document.querySelectorAll('.kpi-card-interactive.active').forEach(el => el.classList.remove('active'));
+            document.querySelector(`.kpi-card-interactive[data-kpi="${activeKpiFilter}"]`)?.classList.add("active");
+        }
+        
+        function filterEventsByHalf(events) { 
+            if (activeHalfFilter === 'all') return events; 
+            const indexBased = matchData.sync.halfTimeMarkerIndex !== -1;
+            
+            if(indexBased) {
+                 return activeHalfFilter === '1'
+                    ? events.filter(e => e.originalIndex <= matchData.sync.halfTimeMarkerIndex)
+                    : events.filter(e => e.originalIndex > matchData.sync.halfTimeMarkerIndex);
+            } else {
+                const hT = matchData.sync.halfTimeLoggerTime; 
+                return activeHalfFilter === '1' 
+                    ? events.filter(e => e.metric === 'marker' || timeToSeconds(e.time) <= hT) 
+                    : events.filter(e => e.metric === 'marker' || timeToSeconds(e.time) > hT); 
+            }
+        }
+
+        function populateEventLog() {
+            elements.eventLog.innerHTML = '';
+            const sortedEvents = [...filterEventsByHalf(matchData.gameData.events)].sort((a, b) => timeToSeconds(a.time) - timeToSeconds(b.time));
+
+            sortedEvents.forEach(e => {
+                let eventHTML; const kpi = matchData.gameData.kpiSettings.find(k => k.key === e.metric);
+                
+                const originalTimeSec = timeToSeconds(e.time);
+                const prerollSec = e.preroll ?? 0;
+                const displayTimeSec = originalTimeSec - prerollSec;
+                const displayTimeStr = secondsToMMSS(displayTimeSec);
+                const isAdjusted = prerollSec !== 0;
+
+                if (e.metric === 'marker') { eventHTML = `<div class="event-item flex items-center p-2 rounded-md my-2 bg-indigo-600 text-white font-bold" data-kpi="marker" data-index="${e.originalIndex}"><span class="font-mono text-sm mr-3">${e.time}</span><span>--- ${e.label} ---</span></div>`;
+                } else {
+                    let oL, oC;
+                    if (kpi && kpi.isDualTracked) {
+                        oL = e.subject === 'us' ? 'Us' : 'Them';
+                        oC = e.subject === 'us' ? (kpi.display.positiveColor || 'var(--green)') : (kpi.display.negativeColor || 'var(--red)');
+                    } else if (kpi && kpi.type === 'counter') {
+                        oL = e.outcomeName || e.type;
+                        oC = 'var(--blue)';
+                    } else {
+                        const isPositive = ['success', 'good', 'goal'].includes(e.type);
+                        oL = e.outcomeName || e.type;
+                        oC = isPositive ? (kpi?.display.positiveColor || 'var(--green)') : (kpi?.display.negativeColor || 'var(--red)');
+                    }
+                    eventHTML = `<div class="event-item mb-1" data-kpi="${e.metric}" data-type="${e.type}" data-subject="${e.subject || ''}" data-player="${e.player || ''}" data-index="${e.originalIndex}" data-subtype="${e.subType || ''}"><div class="event-item-header flex items-center p-1 rounded-md cursor-pointer"><span class="font-mono text-sm mr-3 ${isAdjusted ? 'text-green-400' : ''}">${displayTimeStr}${isAdjusted ? '*' : ''}</span><span class="text-xs uppercase font-bold text-white px-2 py-1 rounded-md" style="background-color:${oC};">${oL}</span><button class="edit-toggle ml-2 text-xl hover:text-blue-400">⚙️</button><span class="ml-auto text-sm text-gray-400 capitalize">${kpi ? kpi.name : e.metric}</span></div><div class="event-edit-form hidden mt-2 p-3 bg-gray-800 rounded-md"></div></div>`;
+                }
+                elements.eventLog.innerHTML += eventHTML;
+            });
+            populatePlayerFilter();
+            applyFilters();
+        }
+
+        function populatePlayerFilter() {
+            const currentVal = elements.playerFilter.value;
+            const players = new Set();
+            matchData.gameData.events.forEach(e => { if(e.player) players.add(e.player) });
+            elements.playerFilter.innerHTML = '<option value="all">Filter by Player...</option>';
+            [...players].sort().forEach(player => {
+                elements.playerFilter.innerHTML += `<option value="${player}">${player}</option>`
+            });
+            elements.playerFilter.value = currentVal;
+        }
+
+        function populateSubTypeFilter() {
+            const kpi = matchData.gameData.kpiSettings.find(k => k.key === activeKpiFilter);
+            if (kpi && kpi.hasSubTypes && kpi.subTypes && kpi.subTypes.length > 0) {
+                elements.subTypeFilter.classList.remove('hidden');
+                let options = '<option value="all">All Sub-Types</option>';
+                kpi.subTypes.forEach(st => {
+                    options += `<option value="${st}">${st}</option>`;
+                });
+                elements.subTypeFilter.innerHTML = options;
+            } else {
+                elements.subTypeFilter.classList.add('hidden');
+                elements.subTypeFilter.value = 'all';
+            }
+        }
+
+        function applyFilters() { 
+            const sO = elements.outcomeFilter.value;
+            activePlayerFilter = elements.playerFilter.value;
+            const activeSubTypeFilter = elements.subTypeFilter.value;
+            const subTypeFilterIsActive = !elements.subTypeFilter.classList.contains('hidden');
+
+            document.querySelectorAll('.event-item[data-index]').forEach(item => {
+                const kM = activeKpiFilter === 'all' || item.dataset.kpi === activeKpiFilter;
+                if (item.dataset.kpi === 'marker') { item.style.display = (activeKpiFilter === 'all' && sO === 'all' && activePlayerFilter === 'all') ? 'flex' : 'none'; return; }
+                if (!kM) { item.style.display = 'none'; return; }
+
+                const pM = activePlayerFilter === 'all' || item.dataset.player === activePlayerFilter;
+                const stM = !subTypeFilterIsActive || activeSubTypeFilter === 'all' || item.dataset.subtype === activeSubTypeFilter;
+
+                let oM = false; 
+                switch (sO) { 
+                    case 'all': oM = true; break; 
+                    case 'positive': oM = ['success', 'good', 'goal'].includes(item.dataset.type); break; 
+                    case 'negative': oM = item.dataset.type === 'fail' || item.dataset.type === 'bad' || item.dataset.type === 'no goal'; break; 
+                    case 'counter': oM = item.dataset.type === 'count'; break;
+                    case 'us': oM = item.dataset.subject === 'us'; break; 
+                    case 'them': oM = item.dataset.subject === 'them'; break; 
+                }
+                item.style.display = (oM && pM && stM) ? 'block' : 'none';
+            });
+            currentlySelectedEventIndex = -1;
+            renderPitchMap();
+        }
+
+        function handleEventLogClick(e) {
+            const item = e.target.closest(".event-item"); if (!item) return;
+            if (e.target.classList.contains('edit-toggle')) { e.stopPropagation(); toggleEditForm(item); } 
+            else if (e.target.classList.contains('save-edit-btn')) { e.stopPropagation(); saveEventEdits(item); } 
+            else if (e.target.classList.contains('delete-btn')) { e.stopPropagation(); deleteEvent(item); }
+            else if (isPlottingMode) { document.querySelectorAll('.selected-for-mapping').forEach(el => el.classList.remove('selected-for-mapping')); activePlottingEventItem = item; item.classList.add('selected-for-mapping'); switchTab('pitch'); playEvent(item); }
+            else if (item.dataset.index) { playEvent(item); }
+        };
+
+        function toggleEditForm(item) {
+            const editForm = item.querySelector('.event-edit-form'); if (!editForm) return; const isHidden = editForm.classList.contains('hidden');
+            document.querySelectorAll('.event-edit-form').forEach(form => { form.classList.add('hidden'); form.innerHTML = ''; }); 
+            if (isHidden) {
+                const event = matchData.gameData.events.find(e => e.originalIndex === parseInt(item.dataset.index)); if (!event) return;
+                const kpi = matchData.gameData.kpiSettings.find(k => k.key === event.metric);
+                
+                let formHTML;
+                if (kpi && kpi.hasSubTypes) {
+                    const qualityOptions = `<option value="success" ${event.type === 'success' ? 'selected' : ''}>${kpi.success || 'Good'}</option><option value="fail" ${event.type === 'fail' ? 'selected' : ''}>${kpi.fail || 'Bad'}</option>`;
+                    const subTypeOptions = kpi.subTypes.map(st => `<option value="${st}" ${event.subType === st ? 'selected' : ''}>${st}</option>`).join('');
+
+                    formHTML = `<div class="grid grid-cols-2 gap-4 mb-3">
+                        <div><label class="text-xs font-semibold block">Change KPI</label><select class="kpi-select w-full bg-gray-700 p-1 rounded-md text-sm mt-1"></select></div>
+                        <div><label class="text-xs font-semibold block">Quality</label><select class="quality-select w-full bg-gray-700 p-1 rounded-md text-sm mt-1">${qualityOptions}</select></div>
+                        <div class="col-span-2"><label class="text-xs font-semibold block">Action</label><select class="subtype-select w-full bg-gray-700 p-1 rounded-md text-sm mt-1">${subTypeOptions}</select></div>
+                    </div>`;
+                } else {
+                     formHTML = `<div class="grid grid-cols-2 gap-4 mb-3">
+                        <div><label class="text-xs font-semibold block">Change KPI</label><select class="kpi-select w-full bg-gray-700 p-1 rounded-md text-sm mt-1"></select></div>
+                        <div><label class="text-xs font-semibold block">Change Outcome</label><select class="outcome-select w-full bg-gray-700 p-1 rounded-md text-sm mt-1"></select></div>
+                    </div>`;
+                }
+
+                formHTML += `<div><label class="text-xs font-semibold block">Player</label><input type="text" class="player-input w-full p-1 bg-gray-700 rounded-md" value="${event.player || ''}"></div>
+                            <div class="mt-2"><label class="text-xs font-semibold block">Notes:</label><textarea class="notes-input w-full p-1 bg-gray-700 rounded-md text-xs" rows="2">${event.notes || ''}</textarea></div>
+                            <div class="flex justify-end gap-2 mt-3"><button class="delete-btn btn bg-red-600 text-xs px-3 py-1 rounded-md font-semibold">Delete</button><button class="save-edit-btn btn bg-blue-600 text-xs px-3 py-1 rounded-md font-semibold">Save</button></div>`;
+
+                editForm.innerHTML = formHTML;
+
+                const kpiSelect = editForm.querySelector('.kpi-select');
+                kpiSelect.innerHTML = kpiOptions.map(opt => `<option value="${opt.value}" ${opt.value === event.metric ? 'selected' : ''}>${opt.text}</option>`).join('');
+                
+                if (kpi && kpi.hasSubTypes) {
+                     const qualitySelect = editForm.querySelector('.quality-select');
+                     const subTypeSelect = editForm.querySelector('.subtype-select');
+                     subTypeSelect.addEventListener('change', () => {
+                         if (subTypeSelect.value.toLowerCase() === 'pc') {
+                             qualitySelect.value = 'success';
+                             qualitySelect.disabled = true;
+                         } else {
+                             qualitySelect.disabled = false;
+                         }
+                     });
+                     subTypeSelect.dispatchEvent(new Event('change'));
+                } else {
+                    const outcomeSelect = editForm.querySelector('.outcome-select');
+                    const updateOutcomes = () => {
+                        const selectedKpiKey = kpiSelect.value; const kpiSetting = matchData.gameData.kpiSettings.find(k => k.key === selectedKpiKey); let optionsHTML = '';
+                        if (kpiSetting?.isDualTracked) { optionsHTML = `<option value="us" ${event.subject === 'us' ? 'selected' : ''}>Us</option><option value="them" ${event.subject === 'them' ? 'selected' : ''}>Them</option>`; } 
+                        else if (kpiSetting?.type === 'counter') { optionsHTML = `<option value="count">Count</option>`;}
+                        else { optionsHTML = `<option value="success" ${event.type === 'success' ? 'selected': ''}>${kpiSetting.success || 'Good'}</option><option value="fail" ${event.type === 'fail' ? 'selected': ''}>${kpiSetting.fail || 'Bad'}</option>`; }
+                        outcomeSelect.innerHTML = optionsHTML;
+                    };
+                    kpiSelect.addEventListener('change',() => {
+                        toggleEditForm(item); 
+                        toggleEditForm(item);
+                    }); 
+                    updateOutcomes();
+                }
+
+                editForm.classList.remove('hidden');
+            }
+        };
+        
+        function saveEventEdits(item) {
+            const eventToUpdate = matchData.gameData.events.find(e => e.originalIndex === parseInt(item.dataset.index)); if (!eventToUpdate) return;
+            const newKpiKey = item.querySelector('.kpi-select').value; const kpiSetting = matchData.gameData.kpiSettings.find(k => k.key === newKpiKey);
+            
+            eventToUpdate.notes = item.querySelector('.notes-input').value;
+            eventToUpdate.player = item.querySelector('.player-input').value.trim();
+            eventToUpdate.metric = newKpiKey;
+
+            if (kpiSetting && kpiSetting.hasSubTypes) {
+                const qualitySelect = item.querySelector('.quality-select');
+                const subTypeSelect = item.querySelector('.subtype-select');
+                eventToUpdate.type = qualitySelect.value;
+                eventToUpdate.subType = subTypeSelect.value;
+                eventToUpdate.subject = null;
+                const qualityText = qualitySelect.options[qualitySelect.selectedIndex].text;
+                eventToUpdate.outcomeName = `${qualityText} ${eventToUpdate.subType}`;
+            } else if (kpiSetting?.isDualTracked) {
+                const selectedOutcome = item.querySelector('.outcome-select');
+                eventToUpdate.subject = selectedOutcome.value; eventToUpdate.type = 'neutral';
+                eventToUpdate.outcomeName = `${kpiSetting.name} (${selectedOutcome.options[selectedOutcome.selectedIndex].text})`;
+                delete eventToUpdate.subType;
+            } else {
+                const selectedOutcome = item.querySelector('.outcome-select');
+                eventToUpdate.type = selectedOutcome.value; eventToUpdate.outcomeName = selectedOutcome.options[selectedOutcome.selectedIndex].text;
+                eventToUpdate.subject = null;
+                delete eventToUpdate.subType;
+            }
+            item.querySelector('.event-edit-form').classList.add('hidden');
+            item.querySelector('.event-edit-form').innerHTML = '';
+            rebuildUiAfterEdit(); 
+            saveStateToLocalStorage();
+        };
+
+        function deleteEvent(item) {
+            if (confirm("Are you sure? This action cannot be undone.")) {
+                const originalIndexToDelete = parseInt(item.dataset.index);
+                
+                const visibleEventsBefore = Array.from(elements.eventLog.querySelectorAll(".event-item[data-index]:not([data-kpi='marker'])")).filter(el => el.style.display !== 'none');
+                const deletedItemIndexInVisible = visibleEventsBefore.findIndex(el => parseInt(el.dataset.index) === originalIndexToDelete);
+
+                const eventIndexInAll = matchData.gameData.events.findIndex(e => e.originalIndex === originalIndexToDelete);
+                if (eventIndexInAll > -1) {
+                    matchData.gameData.events.splice(eventIndexInAll, 1);
+                    rebuildUiAfterEdit();
+                    saveStateToLocalStorage();
+
+                    const visibleEventsAfter = Array.from(elements.eventLog.querySelectorAll(".event-item[data-index]:not([data-kpi='marker'])")).filter(el => el.style.display !== 'none');
+                    if(visibleEventsAfter.length > 0) {
+                        const nextIndex = Math.min(deletedItemIndexInVisible, visibleEventsAfter.length - 1);
+                        playEvent(visibleEventsAfter[nextIndex]);
+                        visibleEventsAfter[nextIndex].scrollIntoView({ behavior: "smooth", block: "center" });
+                    }
+                }
+            }
+        };
+
+        function rebuildUiAfterEdit(nextEventIndex = null) {
+            const activeItem = document.querySelector(".event-item.active");
+            const activeIndex = activeItem ? activeItem.dataset.index : null;
+            
+            kpiOptions = matchData.gameData.kpiSettings.filter(kpi => kpi.enabled).map(kpi => ({ value: kpi.key, text: kpi.name }));
+            populateDashboard(); 
+            populateEventLog();
+            populateSubTypeFilter();
+            applyFilters();
+            renderPitchMap();
+
+            if (activeIndex && !nextEventIndex) {
+                const itemToReactivate = document.querySelector(`.event-item[data-index='${activeIndex}']`);
+                if(itemToReactivate) itemToReactivate.classList.add('active');
+            }
+
+            if(nextEventIndex !== null) {
+                const nextItem = document.querySelector(`.event-item[data-index='${nextEventIndex}']`);
+                if(nextItem) {
+                    playEvent(nextItem);
+                    nextItem.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
+            }
+        }
+        
+        function getSyncedTime(event) {
+             if (!event) return 0;
+             const eventTimeSecs = timeToSeconds(event.time);
+             const isFirstHalf = matchData.sync.halfTimeMarkerIndex !== -1 
+                ? event.originalIndex <= matchData.sync.halfTimeMarkerIndex
+                : eventTimeSecs <= matchData.sync.halfTimeLoggerTime;
+
+             if (isFirstHalf) {
+                return matchData.sync.firstHalfOffset + eventTimeSecs;
+             } else {
+                const timeIntoSecondHalf = eventTimeSecs - matchData.sync.halfTimeLoggerTime;
+                return matchData.sync.secondHalfOffset + timeIntoSecondHalf;
+             }
+        }
+        
+        function playEvent(item) {
+            document.querySelectorAll(".event-item.active").forEach(el => el.classList.remove("active"));
+            item.classList.add("active");
+            
+            const event = matchData.gameData.events.find(e => e.originalIndex === parseInt(item.dataset.index));
+            const kpi = event ? matchData.gameData.kpiSettings.find(k => k.key === event.metric) : null;
+            
+            elements.undoLastPlotBtn.classList.toggle('hidden', !(isPlottingMode && kpi && kpi.allowMultiPlot && event.mapCoords && event.mapCoords.length > 0));
+            updateSubPlotSelectorUI(event, kpi);
+            
+            if (isPlottingMode) {
+                elements.pitchInstructions.textContent = kpi && kpi.hasSubTypes ? `Select an action, then click on the pitch to plot.` : `Click on the pitch to plot.`;
+                elements.pitchInstructions.style.display = 'flex';
+            } else {
+                elements.pitchInstructions.style.display = 'none';
+            }
+
+            elements.setClipStartTimeBtn.disabled = false;
+            elements.setClipStartTimeBtn.classList.remove('btn-disabled');
+
+            if (!event) return;
+
+            const visibleEvents = Array.from(elements.eventLog.querySelectorAll(".event-item[data-index]")).filter(el => el.style.display !== 'none');
+            currentlySelectedEventIndex = visibleEvents.indexOf(item);
+            
+            const leadTime = event.preroll ?? 0;
+            const syncedTime = getSyncedTime(event);
+
+            elements.videoPlayer.currentTime = Math.max(0, syncedTime - leadTime);
+            elements.videoPlayer.play();
+            highlightActiveDot();
+        };
+
+        function setClipStartTime() {
+            const activeItem = document.querySelector('.event-item.active');
+            if (!activeItem) return;
+
+            const currentEventOriginalIndex = parseInt(activeItem.dataset.index);
+            const event = matchData.gameData.events.find(e => e.originalIndex === currentEventOriginalIndex);
+            if (!event) return;
+
+            const originalSyncedTime = getSyncedTime(event);
+            const newVideoStartTime = elements.videoPlayer.currentTime;
+            event.preroll = originalSyncedTime - newVideoStartTime;
+            
+            rebuildUiAfterEdit(currentEventOriginalIndex);
+            saveStateToLocalStorage();
+
+            const btn = elements.setClipStartTimeBtn;
+            btn.textContent = 'Start Time Saved!';
+            btn.classList.add('bg-indigo-600');
+            btn.classList.remove('bg-green-600');
+            setTimeout(() => { 
+                btn.textContent = 'Set Clip Start From Current Time';
+                btn.classList.remove('bg-indigo-600');
+                btn.classList.add('bg-green-600');
+            }, 1500);
+        }
+
+        function handleHalfFilterClick(e) { activeHalfFilter = e.target.dataset.half; e.target.parentElement.querySelectorAll('.half-filter-btn').forEach(b => b.classList.remove('active')); e.target.classList.add('active'); rebuildUiAfterEdit(); };
+        function switchTab(tab) { if (tab === 'log') { elements.tabLog.classList.add('active'); elements.tabPitch.classList.remove('active'); elements.logView.style.display = 'flex'; elements.pitchView.style.display = 'none';} else { elements.tabLog.classList.remove('active'); elements.tabPitch.classList.add('active'); elements.logView.style.display = 'none'; elements.pitchView.style.display = 'flex'; renderPitchMap(); applyPitchTransform(); }};
+        
+        function renderPitchMap() {
+            elements.pitchOverlay.innerHTML = '';
+            const filteredEvents = filterEventsByHalf(matchData.gameData.events);
+            filteredEvents.forEach(e => {
+                if (e.mapCoords && Array.isArray(e.mapCoords) && (activeKpiFilter === 'all' || e.metric === activeKpiFilter)) {
+                    const kpi = matchData.gameData.kpiSettings.find(k => k.key === e.metric);
+                    if (!kpi) return;
+
+                    let dotColor;
+                    if (e.subject === 'us' || e.subject === 'them') {
+                        dotColor = e.subject === 'us' ? (kpi.display.positiveColor || '#22c55e') : (kpi.display.negativeColor || '#ef4444');
+                    } else if (kpi.type === 'counter') {
+                        dotColor = 'var(--blue)';
+                    } else {
+                        const isPositive = ['success', 'good', 'goal'].includes(e.type);
+                        dotColor = isPositive ? (kpi.display.positiveColor || '#22c55e') : (kpi.display.negativeColor || '#ef4444');
+                    }
+
+                    e.mapCoords.forEach((coordData, plotIndex) => {
+                        const dot = document.createElement("div");
+                        dot.className = `pitch-dot`;
+                        dot.style.width = `${kpi.display.size || 22}px`;
+                        dot.style.height = `${kpi.display.size || 22}px`;
+                        dot.style.fontSize = `${(kpi.display.size || 22) * 0.45}px`;
+                        dot.style.backgroundColor = dotColor;
+
+                        const textSpan = document.createElement('span');
+                        let abbr = kpi.display.abbr;
+                        if (kpi.hasSubTypes && coordData.subType) {
+                            abbr = coordData.subType.charAt(0).toUpperCase();
+                        } else if (kpi.hasSubTypes && e.subType) {
+                            if (e.subType.toLowerCase() === 'pc') { abbr = 'PC'; } 
+                            else { const qualityChar = (e.type === 'success') ? 'G' : 'B'; const subTypeChar = e.subType.charAt(0).toUpperCase(); abbr = qualityChar + subTypeChar; }
+                        }
+                        textSpan.textContent = abbr;
+
+                        if (pitchIsVertical) { textSpan.style.transform = 'rotate(-90deg)'; }
+                        dot.appendChild(textSpan);
+
+                        let xPercent = coordData.x;
+                        let yPercent = coordData.y;
+                        if (pitchIsFlipped) {
+                            xPercent = 100 - xPercent;
+                            yPercent = 100 - yPercent;
+                        }
+
+                        dot.style.left = `${xPercent}%`;
+                        dot.style.top = `${yPercent}%`;
+                        dot.dataset.index = e.originalIndex;
+                        dot.dataset.plotIndex = plotIndex;
+                        dot.title = `[${e.time}] ${kpi.name} - ${e.outcomeName || e.type}${coordData.subType ? ` (${coordData.subType})` : ''}\n(Right-click to delete)`;
+                        
+                        dot.onclick = (event) => {
+                            event.stopPropagation();
+                            const item = document.querySelector(`.event-item[data-index='${e.originalIndex}']`);
+                            if (item) {
+                                switchTab("log");
+                                playEvent(item);
+                                item.scrollIntoView({ behavior: "smooth", block: "center" });
+                            }
+                        };
+                        dot.oncontextmenu = (event) => {
+                            event.preventDefault();
+                            if(confirm(`Delete this specific plot point?`)) {
+                                deleteSinglePlot(parseInt(dot.dataset.index), parseInt(dot.dataset.plotIndex));
+                            }
+                        };
+                        elements.pitchOverlay.appendChild(dot);
+                    });
+                }
+            });
+            highlightActiveDot();
+        }
+
+        function highlightActiveDot() {
+            document.querySelectorAll(".pitch-dot.highlighted").forEach(d => d.classList.remove("highlighted"));
+            const activeItem = document.querySelector(".event-item.active");
+            if (activeItem) {
+                const dots = document.querySelectorAll(`.pitch-dot[data-index='${activeItem.dataset.index}']`);
+                dots.forEach(dot => dot.classList.add("highlighted"));
+            }
+        }
+        
+        function navigateEvents(direction) {
+            const pitchKpi = activeKpiFilter;
+            let baseEventList = Array.from(elements.eventLog.querySelectorAll(".event-item[data-index]:not([data-kpi='marker'])"));
+            let visibleEvents = baseEventList.filter(el => el.style.display !== 'none');
+            if (isPlottingMode && pitchKpi !== 'all') { visibleEvents = baseEventList.filter(el => el.dataset.kpi === pitchKpi); }
+            if(visibleEvents.length === 0) return; 
+            const currentItem = document.querySelector('.event-item.active') || activePlottingEventItem;
+            currentlySelectedEventIndex = currentItem ? visibleEvents.indexOf(currentItem) : -1;
+            const nextIdx = (currentlySelectedEventIndex + direction + visibleEvents.length) % visibleEvents.length;
+            const nextEventItem = visibleEvents[nextIdx];
+            if(nextEventItem) { if (isPlottingMode) { document.querySelectorAll('.selected-for-mapping').forEach(el => el.classList.remove('selected-for-mapping')); activePlottingEventItem = nextEventItem; nextEventItem.classList.add('selected-for-mapping'); nextEventItem.scrollIntoView({behavior:'smooth',block:'center'}); playEvent(nextEventItem); } else { playEvent(nextEventItem); nextEventItem.scrollIntoView({behavior:'smooth',block:'center'}); } }
+        }
+
+        function handleKpiCardClick(e) { 
+            const settingsBtn = e.target.closest('.kpi-settings-btn');
+            if (settingsBtn) { e.stopPropagation(); openKpiSettingsModal(settingsBtn.dataset.kpiKey); return; }
+            const card = e.target.closest(".kpi-card-interactive"); 
+            if(card){ 
+                document.querySelectorAll('.kpi-card-interactive.active').forEach(c => c.classList.remove('active')); 
+                card.classList.add('active'); 
+                activeKpiFilter = card.dataset.kpi; 
+                populateSubTypeFilter();
+                applyFilters();
+                const kpiSetting = matchData.gameData.kpiSettings.find(k => k.key === activeKpiFilter);
+                if(kpiSetting && kpiSetting.display.transform){ applyKpiDefaultView(kpiSetting); } else { resetPitchViewToGlobalDefault(); }
+            }
+        };
+
+        function handlePlotClick(e) {
+            if (!isPlottingMode || !activePlottingEventItem) return;
+            
+            const event = matchData.gameData.events.find(ev => ev.originalIndex === parseInt(activePlottingEventItem.dataset.index));
+            if (!event) return;
+
+            const kpi = matchData.gameData.kpiSettings.find(k => k.key === event.metric);
+            if (!kpi) return;
+
+            if (kpi.hasSubTypes && !activeSubPlotType) {
+                alert('Please select a sub-type action before plotting.');
+                return;
+            }
+
+            const currentEventOriginalIndex = event.originalIndex;
+
+            const layerRect = elements.pitchTransformLayer.getBoundingClientRect(); 
+            let xPercent = ((e.clientX - layerRect.left) / layerRect.width) * 100; 
+            let yPercent = ((e.clientY - layerRect.top) / layerRect.height) * 100;
+            
+            if (pitchIsFlipped) {
+                xPercent = 100 - xPercent;
+                yPercent = 100 - yPercent;
+            }
+            
+            const newPlotData = { x: xPercent, y: yPercent, subType: kpi.hasSubTypes ? activeSubPlotType : null };
+
+            if (kpi.hasSubTypes) {
+                event.subType = activeSubPlotType;
+                const qualityText = (event.type === 'success') ? (kpi.success || 'Good') : (kpi.fail || 'Bad');
+                event.outcomeName = `${qualityText} ${event.subType}`;
+            }
+
+            if (!event.mapCoords || !Array.isArray(event.mapCoords)) {
+                event.mapCoords = [];
+            }
+            
+            if (kpi.allowMultiPlot) {
+                event.mapCoords.push(newPlotData);
+                saveStateToLocalStorage();
+                rebuildUiAfterEdit(currentEventOriginalIndex);
+            } else {
+                event.mapCoords = [newPlotData];
+                saveStateToLocalStorage();
+                rebuildUiAfterEdit();
+                navigateEvents(1);
+            }
+        }
+
+        function applyPitchTransform() { elements.pitchTransformLayer.style.transform = `translate(${pitchTransform.x}px, ${pitchTransform.y}px) scale(${pitchTransform.scale})`; }
+        function zoomPitch(factor) { if(isPlottingMode) return; pitchTransform.scale = Math.max(0.5, Math.min(pitchTransform.scale * factor, 10)); applyPitchTransform(); }
+        function flipPitch() { pitchIsFlipped = !pitchIsFlipped; renderPitchMap(); }
+        function handlePitchWheel(e) { if(isPlottingMode) return; e.preventDefault(); const factor = e.deltaY < 0 ? 1.1 : 1 / 1.1; zoomPitch(factor); }
+        function handlePitchPanStart(e) { if (isPlottingMode) return; e.preventDefault(); isPanning = true; if (pitchIsVertical) { panStart.x = e.clientY - pitchTransform.x; panStart.y = e.clientX + pitchTransform.y; } else { panStart.x = e.clientX - pitchTransform.x; panStart.y = e.clientY - pitchTransform.y; } elements.pitchContainer.style.cursor = 'grabbing'; }
+        function handlePitchPanMove(e) { if (!isPanning) return; e.preventDefault(); if (pitchIsVertical) { pitchTransform.x = e.clientY - panStart.x; pitchTransform.y = -(e.clientX - panStart.y); } else { pitchTransform.x = e.clientX - panStart.x; pitchTransform.y = e.clientY - panStart.y; } applyPitchTransform(); }
+        function handlePitchPanEnd() { if (!isPanning) return; isPanning = false; elements.pitchContainer.style.cursor = isPlottingMode ? 'crosshair' : 'grab'; }
+        
+        function resetPitchViewToGlobalDefault() { pitchTransform = { scale: 1, x: 0, y: 0 }; pitchIsVertical = false; elements.pitchOrientationContainer.classList.remove('is-vertical'); applyPitchTransform(); renderPitchMap(); }
+        function applyKpiDefaultView(kpiSetting) {
+            const container = elements.pitchContainer; const savedTransform = kpiSetting.display.transform;
+            const newX = savedTransform.x_norm * container.clientWidth; const newY = savedTransform.y_norm * container.clientHeight;
+            pitchTransform = { scale: savedTransform.scale, x: newX, y: newY }; pitchIsVertical = kpiSetting.display.isVertical;
+            elements.pitchOrientationContainer.classList.toggle('is-vertical', pitchIsVertical); applyPitchTransform(); renderPitchMap();
+        }
+        function togglePitchOrientation() { pitchIsVertical = !pitchIsVertical; elements.pitchOrientationContainer.classList.toggle('is-vertical', pitchIsVertical); renderPitchMap(); }
+        function setPlotMode(isPlotting) { 
+            if(pitchIsVertical) return; 
+            isPlottingMode = isPlotting; 
+            const btn = elements.pitchModeBtn; 
+            document.body.classList.toggle('plotting-active', isPlottingMode);
+            if(isPlottingMode) { 
+                btn.textContent = 'Plot Mode'; 
+                btn.classList.replace('bg-blue-600', 'bg-green-600'); 
+                elements.pitchContainer.style.cursor = 'crosshair'; 
+                switchTab('log'); 
+                elements.pitchInstructions.textContent = "Select a clip from the log to start plotting."; 
+                elements.pitchInstructions.style.display = 'flex';
+            } else { 
+                btn.textContent = 'Pan Mode'; 
+                btn.classList.replace('bg-green-600', 'bg-blue-600'); 
+                elements.pitchContainer.style.cursor = 'grab'; 
+                activePlottingEventItem?.classList.remove('selected-for-mapping'); 
+                activePlottingEventItem = null; 
+                elements.undoLastPlotBtn.classList.add('hidden');
+                updateSubPlotSelectorUI(null, null);
+            } 
+        }
+        function undoLastPlot() {
+            if (!isPlottingMode || !activePlottingEventItem) return;
+            const event = matchData.gameData.events.find(ev => ev.originalIndex === parseInt(activePlottingEventItem.dataset.index));
+            if (event && event.mapCoords && event.mapCoords.length > 0) {
+                event.mapCoords.pop();
+                if (event.mapCoords.length === 0) {
+                    elements.undoLastPlotBtn.classList.add('hidden');
+                }
+                renderPitchMap();
+                saveStateToLocalStorage();
+            }
+        }
+        function deleteSinglePlot(eventIndex, plotIndex) {
+            const event = matchData.gameData.events.find(ev => ev.originalIndex === eventIndex);
+            if (event && event.mapCoords && event.mapCoords[plotIndex]) {
+                event.mapCoords.splice(plotIndex, 1);
+                renderPitchMap();
+                saveStateToLocalStorage();
+            }
+        }
+        function updateSubPlotSelectorUI(event, kpi) {
+            const container = elements.pitchSubPlotSelectorContainer;
+            if (isPlottingMode && event && kpi && kpi.hasSubTypes) {
+                const currentSubTypeFilter = elements.subTypeFilter.value;
+                const isValidSubType = kpi.subTypes.includes(currentSubTypeFilter);
+                activeSubPlotType = (currentSubTypeFilter !== 'all' && isValidSubType) 
+                    ? currentSubTypeFilter 
+                    : (kpi.subTypes[0] || null);
+
+                if (elements.subTypeFilter.value === 'all' && activeSubPlotType) {
+                    elements.subTypeFilter.value = activeSubPlotType;
+                }
+                
+                container.innerHTML = `<span class='text-sm font-semibold mr-2'>Action:</span>` + kpi.subTypes.map(st => {
+                    const isActive = st === activeSubPlotType ? 'active' : '';
+                    return `<button class='subplot-btn btn bg-indigo-800 hover:bg-indigo-700 px-3 py-1 text-xs rounded ${isActive}' data-subtype='${st}'>${st}</button>`
+                }).join('');
+                container.classList.remove('hidden');
+                container.classList.add('flex');
+            } else {
+                activeSubPlotType = null;
+                container.innerHTML = '';
+                container.classList.add('hidden');
+                container.classList.remove('flex');
+            }
+        }
+        function clearPlots(clearAll = false) {
+            const kpiToClear = activeKpiFilter; if (!clearAll && kpiToClear === 'all') { alert("Please select a specific KPI to clear its plots, or use 'Clear All Plots'."); return; }
+            const confirmationText = clearAll ? "Are you sure you want to clear ALL mapped plots?" : `Are you sure you want to clear all plots for the '${kpiToClear}' KPI?`;
+            if (confirm(confirmationText)) {
+                matchData.gameData.events.forEach(e => { if (e.mapCoords && (clearAll || e.metric === kpiToClear)) { e.mapCoords = null; } });
+                rebuildUiAfterEdit(); saveStateToLocalStorage();
+            }
+        }
+
+        function toggleModal(modal, show) {
+            const modalContent = modal.firstElementChild;
+            if (show) {
+                modal.classList.remove('hidden');
+                setTimeout(() => { modal.classList.add('flex'); modalContent.classList.remove('scale-95', 'opacity-0'); }, 10);
+            } else {
+                modalContent.classList.add('scale-95', 'opacity-0');
+                setTimeout(() => { modal.classList.add('hidden'); modal.classList.remove('flex'); }, 200);
+            }
+        }
+        
+        function openKpiSettingsModal(kpiKey) {
+            currentKpiSettingsKey = kpiKey; const kpi = matchData.gameData.kpiSettings.find(k => k.key === kpiKey); if (!kpi) return;
+            elements.kpiSettingsModal.querySelector('#modal-kpi-name').textContent = `${kpi.name} Display Settings`;
+            elements.kpiSettingsModal.querySelector('#kpi-abbr').value = kpi.display.abbr || '';
+            elements.kpiSettingsModal.querySelector('#kpi-color-positive').value = kpi.display.positiveColor;
+            elements.kpiSettingsModal.querySelector('#kpi-color-negative').value = kpi.display.negativeColor;
+            elements.kpiSettingsModal.querySelector('#kpi-size').value = kpi.display.size || 22;
+            toggleModal(elements.kpiSettingsModal, true);
+        }
+
+        function saveKpiSettings() {
+            const kpi = matchData.gameData.kpiSettings.find(k => k.key === currentKpiSettingsKey); if (!kpi) return;
+            kpi.display.abbr = elements.kpiSettingsModal.querySelector('#kpi-abbr').value.substring(0,3).toUpperCase();
+            kpi.display.positiveColor = elements.kpiSettingsModal.querySelector('#kpi-color-positive').value;
+            kpi.display.negativeColor = elements.kpiSettingsModal.querySelector('#kpi-color-negative').value;
+            kpi.display.size = parseInt(elements.kpiSettingsModal.querySelector('#kpi-size').value);
+            rebuildUiAfterEdit(); saveStateToLocalStorage(); toggleModal(elements.kpiSettingsModal, false);
+        }
+        function setKpiViewAsDefault() {
+            const kpi = matchData.gameData.kpiSettings.find(k => k.key === currentKpiSettingsKey); if (!kpi) return;
+            const container = elements.pitchContainer; const x_norm = container.clientWidth > 0 ? pitchTransform.x / container.clientWidth : 0; const y_norm = container.clientHeight > 0 ? pitchTransform.y / container.clientHeight : 0;
+            kpi.display.transform = { scale: pitchTransform.scale, x_norm, y_norm }; kpi.display.isVertical = pitchIsVertical;
+            saveStateToLocalStorage();
+            const btn = elements.setKpiViewAsDefaultBtn; const originalText = btn.textContent;
+            btn.textContent = 'Default View Saved!'; btn.classList.add('bg-green-600');
+            setTimeout(() => { btn.textContent = originalText; btn.classList.remove('bg-green-600'); }, 2000);
+        }
+        function resetKpiSettings() {
+            const kpi = matchData.gameData.kpiSettings.find(k => k.key === currentKpiSettingsKey); if (!kpi) return;
+            const defaultAbbr = (kpi.name.match(/[A-Z]/g)?.join('') || kpi.name.substring(0,3)).toUpperCase();
+            kpi.display.abbr = defaultAbbr; kpi.display.positiveColor = '#22c55e'; kpi.display.negativeColor = '#ef4444'; kpi.display.size = 22;
+            kpi.display.transform = { scale: 1, x_norm: 0, y_norm: 0 }; kpi.display.isVertical = false;
+            openKpiSettingsModal(currentKpiSettingsKey);
+        }
+        
+        function getGameTimeFromVideoTime(videoTime) {
+            const { firstHalfOffset, secondHalfOffset, halfTimeLoggerTime } = matchData.sync;
+            if (videoTime >= secondHalfOffset) {
+                const timeIntoSecondHalfVideo = videoTime - secondHalfOffset;
+                return halfTimeLoggerTime + timeIntoSecondHalfVideo;
+            } else {
+                const gameTimeSecs = videoTime - firstHalfOffset;
+                return Math.max(0, gameTimeSecs);
+            }
+        }
+
+        function buildNewEventForm(kpiKey) {
+            const kpi = matchData.gameData.kpiSettings.find(k => k.key === kpiKey);
+            let formHTML = `
+                <div><label class="block text-sm font-semibold mb-1">KPI</label><select id="newEventKpi" class="w-full bg-gray-700 p-2 rounded-md"></select></div>`;
+
+            if (kpi && kpi.hasSubTypes) {
+                const qualityOptions = `<option value="success">${kpi.success || 'Good'}</option><option value="fail">${kpi.fail || 'Bad'}</option>`;
+                const subTypeOptions = kpi.subTypes.map(st => `<option value="${st}">${st}</option>`).join('');
+                formHTML += `
+                    <div><label class="block text-sm font-semibold mb-1">Quality</label><select id="newEventQuality" class="w-full bg-gray-700 p-2 rounded-md">${qualityOptions}</select></div>
+                    <div><label class="block text-sm font-semibold mb-1">Action</label><select id="newEventSubType" class="w-full bg-gray-700 p-2 rounded-md">${subTypeOptions}</select></div>`;
+            } else if (kpi) {
+                let outcomeOptions = '';
+                if (kpi.isDualTracked) {
+                    outcomeOptions = `<option value="us">Us</option><option value="them">Them</option>`;
+                } else if (kpi.type === 'counter') {
+                    outcomeOptions = `<option value="count">Count</option>`;
+                } else {
+                    outcomeOptions = `<option value="success">${kpi.success || 'Good'}</option><option value="fail">${kpi.fail || 'Bad'}</option>`;
+                }
+                 formHTML += `<div><label class="block text-sm font-semibold mb-1">Outcome</label><select id="newEventOutcome" class="w-full bg-gray-700 p-2 rounded-md">${outcomeOptions}</select></div>`;
+            }
+
+            formHTML += `
+                <div><label class="block text-sm font-semibold mb-1">Player</label><input type="text" id="newEventPlayer" class="player-input w-full p-2 bg-gray-700 rounded-md" placeholder="Optional"></div>
+                <div><label class="block text-sm font-semibold mb-1">Notes</label><textarea id="newEventNotes" class="notes-input w-full p-2 bg-gray-700 rounded-md text-sm" rows="3" placeholder="Optional notes..."></textarea></div>`;
+
+            elements.newEventFormContainer.innerHTML = formHTML;
+
+            const newKpiSelect = document.getElementById('newEventKpi');
+            newKpiSelect.innerHTML = kpiOptions.map(opt => `<option value="${opt.value}" ${opt.value === kpiKey ? 'selected' : ''}>${opt.text}</option>`).join('');
+            newKpiSelect.addEventListener('change', (e) => buildNewEventForm(e.target.value));
+
+            if (kpi && kpi.hasSubTypes) {
+                const qualitySelect = document.getElementById('newEventQuality');
+                const subTypeSelect = document.getElementById('newEventSubType');
+                subTypeSelect.addEventListener('change', () => {
+                    if (subTypeSelect.value.toLowerCase() === 'pc') {
+                        qualitySelect.value = 'success';
+                        qualitySelect.disabled = true;
+                    } else {
+                        qualitySelect.disabled = false;
+                    }
+                });
+                subTypeSelect.dispatchEvent(new Event('change'));
+            }
+        }
+        
+        function openNewEventModal() {
+            const gameTimeSecs = getGameTimeFromVideoTime(elements.videoPlayer.currentTime);
+            elements.newEventGameTime.textContent = secondsToMMSS(gameTimeSecs);
+            buildNewEventForm(kpiOptions[0]?.value);
+            toggleModal(elements.newEventModal, true);
+        }
+
+        function saveNewEvent() {
+            const gameTimeSecs = getGameTimeFromVideoTime(elements.videoPlayer.currentTime);
+            if (gameTimeSecs < 0) { alert("Cannot add event. The current video time is before the match start sync point."); return; }
+
+            const newKpiKey = document.getElementById('newEventKpi').value;
+            const kpiSetting = matchData.gameData.kpiSettings.find(k => k.key === newKpiKey);
+            const maxIndex = Math.max(0, ...matchData.gameData.events.map(e => e.originalIndex));
+            
+            const newEvent = {
+                metric: newKpiKey,
+                player: document.getElementById('newEventPlayer').value.trim(),
+                notes: document.getElementById('newEventNotes').value.trim(),
+                time: secondsToMMSS(gameTimeSecs),
+                originalIndex: maxIndex + 1,
+                preroll: 0,
+            };
+
+            if (kpiSetting && kpiSetting.hasSubTypes) {
+                const qualitySelect = document.getElementById('newEventQuality');
+                const subTypeSelect = document.getElementById('newEventSubType');
+                newEvent.type = qualitySelect.value;
+                newEvent.subType = subTypeSelect.value;
+                newEvent.subject = null;
+                const qualityText = qualitySelect.options[qualitySelect.selectedIndex].text;
+                newEvent.outcomeName = `${qualityText} ${newEvent.subType}`;
+            } else {
+                const selectedOutcome = document.getElementById('newEventOutcome');
+                if (kpiSetting?.isDualTracked) {
+                    newEvent.subject = selectedOutcome.value;
+                    newEvent.type = 'neutral';
+                    newEvent.outcomeName = `${kpiSetting.name} (${selectedOutcome.options[selectedOutcome.selectedIndex].text})`;
+                } else {
+                    newEvent.type = selectedOutcome.value;
+                    newEvent.outcomeName = selectedOutcome.options[selectedOutcome.selectedIndex].text;
+                    newEvent.subject = null;
+                }
+            }
+            
+            matchData.gameData.events.push(newEvent);
+            
+            toggleModal(elements.newEventModal, false);
+            rebuildUiAfterEdit();
+            saveStateToLocalStorage();
+        }
+
+        function openGlobalSettingsModal() {
+            elements.videoPanelSize.value = globalSettings.videoPanelSize; elements.kpiPanelSize.value = globalSettings.kpiPanelSize; elements.kpiColumns.value = globalSettings.kpiColumns;
+            elements.videoPanelSizeLabel.textContent = globalSettings.videoPanelSize; elements.kpiPanelSizeLabel.textContent = globalSettings.kpiPanelSize; elements.kpiColumnsLabel.textContent = globalSettings.kpiColumns;
+            toggleModal(elements.globalSettingsModal, true);
+        }
+        function saveCurrentLayout() {
+            if (!horizontalSplit || !verticalSplit) return; const hSizes = horizontalSplit.getSizes(); const vSizes = verticalSplit.getSizes();
+            elements.videoPanelSize.value = Math.round(hSizes[0]); elements.kpiPanelSize.value = Math.round(vSizes[0]);
+            elements.videoPanelSizeLabel.textContent = Math.round(hSizes[0]); elements.kpiPanelSizeLabel.textContent = Math.round(vSizes[0]);
+            alert('Current layout captured! Click "Save and Apply" to make it your default.');
+        }
+        function saveGlobalSettings() {
+            globalSettings.videoPanelSize = parseInt(elements.videoPanelSize.value); globalSettings.kpiPanelSize = parseInt(elements.kpiPanelSize.value); globalSettings.kpiColumns = parseInt(elements.kpiColumns.value);
+            localStorage.setItem('burntAshGlobalSettings', JSON.stringify(globalSettings)); applyGlobalSettings(); toggleModal(elements.globalSettingsModal, false);
+        }
+        function applyGlobalSettings() {
+            document.documentElement.style.setProperty('--kpi-columns', globalSettings.kpiColumns);
+            if (horizontalSplit) horizontalSplit.setSizes([globalSettings.videoPanelSize, 100 - globalSettings.videoPanelSize]);
+            if (verticalSplit) verticalSplit.setSizes([globalSettings.kpiPanelSize, 100 - globalSettings.kpiPanelSize]);
+        }
+        function resetGlobalSettings() { globalSettings = { ...defaultGlobalSettings }; openGlobalSettingsModal(); }
+        function loadGlobalSettings() {
+            const savedSettings = localStorage.getItem('burntAshGlobalSettings');
+            if (savedSettings) { globalSettings = { ...defaultGlobalSettings, ...JSON.parse(savedSettings) }; }
+        }
+
+        function openNotesModal() {
+            const notesByKpi = {};
+            matchData.gameData.events.forEach(e => {
+                if(e.notes) {
+                    const kpi = matchData.gameData.kpiSettings.find(k => k.key === e.metric);
+                    const kpiName = kpi ? kpi.name : 'General';
+                    if(!notesByKpi[kpiName]) notesByKpi[kpiName] = [];
+                    notesByKpi[kpiName].push(e.notes);
+                }
+            });
+            let content = '';
+            for (const kpiName in notesByKpi) {
+                content += `<h3 class="font-bold text-lg text-indigo-400">${kpiName}</h3><ul class="list-disc list-inside space-y-1 mb-3">`;
+                notesByKpi[kpiName].forEach(note => { content += `<li>${note}</li>`; });
+                content += `</ul>`;
+            }
+            elements.notesModalContent.innerHTML = content || '<p>No notes found for this match.</p>';
+            toggleModal(elements.notesModal, true);
+        }
+        function copyNotesToClipboard() {
+            const notesByKpi = {};
+            matchData.gameData.events.forEach(e => { if(e.notes) { const kpi = matchData.gameData.kpiSettings.find(k => k.key === e.metric); const kpiName = kpi ? kpi.name : 'General'; if(!notesByKpi[kpiName]) notesByKpi[kpiName] = []; notesByKpi[kpiName].push(e.notes); } });
+            let markdownString = `# Match Notes: ${elements.teamOpponentDisplay.textContent}\n\n`;
+            for (const kpiName in notesByKpi) { markdownString += `## ${kpiName}\n`; notesByKpi[kpiName].forEach(note => { markdownString += `* ${note}\n`; }); markdownString += `\n`; }
+            navigator.clipboard.writeText(markdownString).then(() => { const btn = elements.copyNotesBtn; const originalText = btn.textContent; btn.textContent = 'Copied!'; btn.classList.add('bg-green-600'); setTimeout(() => { btn.textContent = originalText; btn.classList.remove('bg-green-600'); }, 2000); }).catch(err => alert('Failed to copy notes.'));
+        }
+        
+        function openKpiManagementModal() { renderKpiEditor(); toggleModal(elements.kpiManagementModal, true); }
+        function renderKpiEditor() {
+            elements.kpiEditorList.innerHTML = matchData.gameData.kpiSettings.map((k, i) => {
+                const subTypeSettings = `
+                    <div class="kpi-sub-type-settings ${k.hasSubTypes ? '' : 'hidden'}">
+                        <label class="block text-sm font-semibold mb-1 mt-2">Sub-Types (comma separated)</label>
+                        <input type="text" data-index="${i}" data-prop="subTypes" value="${Array.isArray(k.subTypes) ? k.subTypes.join(', ') : ''}" placeholder="e.g. Shot, Pass, PC" class="input-field text-sm col-span-2 w-full">
+                    </div>`;
+
+                return `<div class="p-3 bg-gray-900 rounded-md border border-gray-700">
+                    <div class="grid grid-cols-2 gap-x-4 gap-y-3">
+                        <input type="text" data-index="${i}" data-prop="name" value="${k.name}" placeholder="KPI Name" class="input-field text-sm col-span-2">
+                        <input type="text" data-index="${i}" data-prop="success" value="${k.success||''}" placeholder="Success/Good Label" class="input-field text-sm">
+                        <input type="text" data-index="${i}" data-prop="fail" value="${k.fail||''}" placeholder="Fail/Bad Label" class="input-field text-sm">
+                        <input type="number" data-index="${i}" data-prop="target" value="${k.target||0}" placeholder="Target %" class="input-field text-sm">
+                        <select data-index="${i}" data-prop="type" class="input-field text-sm">
+                            <option value="percentage" ${k.type==='percentage'?'selected':''}>Percentage</option>
+                            <option value="counter" ${k.type==='counter'?'selected':''}>Counter</option>
+                        </select>
+                        <div class="flex items-center gap-2 text-sm"><input type="checkbox" data-index="${i}" data-prop="isDualTracked" ${k.isDualTracked?'checked':''} class="w-4 h-4"><label>Us & Them?</label></div>
+                        <div class="flex items-center gap-2 text-sm"><input type="checkbox" data-index="${i}" data-prop="allowMultiPlot" ${k.allowMultiPlot?'checked':''} class="w-4 h-4"><label>Multi-Plot?</label></div>
+                        <div class="flex items-center gap-2 text-sm"><input type="checkbox" data-index="${i}" data-prop="hasSubTypes" ${k.hasSubTypes?'checked':''} class="w-4 h-4"><label>Has Sub-Types?</label></div>
+                        <div class="flex items-center gap-2 text-sm"><input type="checkbox" data-index="${i}" data-prop="enabled" ${k.enabled?'checked':''} class="w-4 h-4"><label class="font-bold text-green-400">Enabled?</label></div>
+                        <div class="col-span-2">${subTypeSettings}</div>
+                    </div>
+                    <div class="text-right mt-2"><button data-index="${i}" class="btn-delete-kpi text-xs text-red-500 hover:text-red-400 font-semibold">Delete KPI</button></div>
+                </div>`}).join('');
+        }
+        function handleKpiDefinitionChange(e) {
+            const target = e.target;
+            const index = target.dataset.index; if (index === undefined) return;
+            const prop = target.dataset.prop;
+            const kpi = matchData.gameData.kpiSettings[index];
+            
+            if(prop === 'subTypes') {
+                kpi[prop] = target.value.split(',').map(s => s.trim()).filter(Boolean);
+            } else {
+                kpi[prop] = target.type === 'checkbox' ? target.checked : (target.type === 'number' ? parseInt(target.value, 10) || 0 : target.value);
+            }
+
+            if (prop === 'name' && kpi.key.startsWith('newkpi_')) {
+                kpi.key = kpi.name.toLowerCase().replace(/[^a-z0-9]/g, '_').slice(0, 20);
+            }
+            if (prop === 'hasSubTypes') {
+                const form = target.closest('.p-3');
+                form.querySelector('.kpi-sub-type-settings').classList.toggle('hidden', !target.checked);
+            }
+        }
+        function handleKpiDefinitionDelete(e) {
+            if (e.target.matches('.btn-delete-kpi')) {
+                const index = e.target.dataset.index;
+                const kpi = matchData.gameData.kpiSettings[index];
+                if (confirm(`Are you sure you want to delete the KPI "${kpi.name}"? This cannot be undone.`)) {
+                    matchData.gameData.kpiSettings.splice(index, 1);
+                    renderKpiEditor();
+                }
+            }
+        }
+        function addNewKpiDefinition() {
+            matchData.gameData.kpiSettings.push({
+                key: `newkpi_${Date.now()}`,
+                name: 'New KPI',
+                type: 'percentage',
+                success: 'Good',
+                fail: 'Bad',
+                target: 50,
+                isDualTracked: false,
+                enabled: true,
+                allowMultiPlot: false,
+                hasSubTypes: false,
+                subTypes: [],
+                display: {}
+            });
+            renderKpiEditor();
+            elements.kpiEditorList.scrollTop = elements.kpiEditorList.scrollHeight;
+        }
+        function doneManagingKpis() {
+            initializeKpiSettings(matchData.gameData.kpiSettings);
+            rebuildUiAfterEdit();
+            saveStateToLocalStorage();
+            toggleModal(elements.kpiManagementModal, false);
+        }
+
+        function saveJsonFile() {
+            const dataToSave = {
+                gameData: matchData.gameData,
+                sync: matchData.sync
+            };
+            const filename = dataToSave.gameData.gameDetails?.filename ? `${dataToSave.gameData.gameDetails.filename}_edited.json` : 'edited_data.json';
+            const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(dataToSave, null, 2));
+            const a = document.createElement('a');
+            a.href = dataStr;
+            a.download = filename;
+            a.click();
+            a.remove();
+            alert(`Edited data saved as ${filename}.`);
+        }
+        
+        function restoreSession() {
+            const savedData = localStorage.getItem('burntAshAnalysisSession');
+            if (savedData) {
+                try {
+                    let restored = JSON.parse(savedData);
+                    if (confirm("Restore previous analysis session?")) {
+                        loadMatch(restored);
+                    }
+                } catch(e) {
+                    console.error("Could not restore session:", e);
+                    localStorage.removeItem('burntAshAnalysisSession');
+                }
+            }
+        }
+
+        function saveStateToLocalStorage() { 
+            if (matchData.gameData?.events) { 
+                localStorage.setItem('burntAshAnalysisSession', JSON.stringify(matchData)); 
+            } 
+        }
+
+        function handleKeyboardShortcuts(e) {
+            if (e.target.closest('.modal')) return;
+            if (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA') return;
+
+            const isStartScreen = elements.startScreen.style.display !== 'none';
+            const activePlayer = isStartScreen ? elements.startScreenVideoPlayer : elements.videoPlayer;
+
+            switch (e.code) {
+                case 'Space':
+                    e.preventDefault();
+                    activePlayer.paused ? activePlayer.play() : activePlayer.pause();
+                    break;
+                case 'KeyJ': {
+                    e.preventDefault();
+                    const seekAmount = e.shiftKey ? (1 / 25) : 1;
+                    activePlayer.currentTime = Math.max(0, activePlayer.currentTime - seekAmount);
+                    break;
+                }
+                case 'KeyL': {
+                    e.preventDefault();
+                    const seekAmount = e.shiftKey ? (1 / 25) : 1;
+                    activePlayer.currentTime += seekAmount;
+                    break;
+                }
+                case 'ArrowLeft':
+                    if (!isStartScreen) {
+                        e.preventDefault();
+                        navigateEvents(-1);
+                    }
+                    break;
+                case 'ArrowRight':
+                    if (!isStartScreen) {
+                        e.preventDefault();
+                        navigateEvents(1);
+                    }
+                    break;
+            }
+        }
+        
+        loadGlobalSettings();
+        setupListeners();
+        restoreSession();
+    });
+    </script>
+</body>
+</html>
